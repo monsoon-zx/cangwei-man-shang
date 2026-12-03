@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
- "generated_at": "2026-12-04T02:25:43+08:00",
- "as_of_bar_utc": "2026-12-03 12:00:00",
+ "generated_at": "2026-12-04T06:29:46+08:00",
+ "as_of_bar_utc": "2026-12-03 16:00:00",
  "data_lag_bars": 0,
  "strategy": {
   "name": "加密趋势策略 v3.4",
@@ -23,14 +23,14 @@
  "performance": {
   "basis": "realized_live",
   "index_base": 100.0,
-  "nav_index": 123.89,
-  "return_pct": 23.89,
+  "nav_index": 123.21,
+  "return_pct": 23.21,
   "peak_index": 124.42,
-  "drawdown_pct": -0.43,
-  "closed_trades": 14,
-  "win_rate_pct": 57.1,
-  "sum_r": 9.42,
-  "avg_r": 0.67,
+  "drawdown_pct": -0.97,
+  "closed_trades": 15,
+  "win_rate_pct": 53.3,
+  "sum_r": 8.97,
+  "avg_r": 0.6,
   "note": "前瞻段真实纸面（已实现，不含浮动盈亏）；金额已脱敏为指数"
  },
  "equity_curve": [
@@ -93,6 +93,10 @@
   {
    "t": "2026-11-29 16:00:00",
    "index": 123.89
+  },
+  {
+   "t": "2026-12-03 16:00:00",
+   "index": 123.21
   }
  ],
  "equity_curve_consistent": true,
@@ -107,21 +111,7 @@
    "stop_dist_pct": 3.12,
    "lev_nominal": 32.0,
    "lev_suggested": 10,
-   "r_now": 0.84,
-   "opened_at": "2026-12-03 08:00:00",
-   "segment": "live"
-  },
-  {
-   "coin": "ETH",
-   "pair": "ETHUSDT",
-   "side": "short",
-   "pattern": "TF20-S",
-   "entry": 1577.394458,
-   "stop": 1632.227534312488,
-   "stop_dist_pct": 3.48,
-   "lev_nominal": 28.8,
-   "lev_suggested": 10,
-   "r_now": -0.61,
+   "r_now": 2.74,
    "opened_at": "2026-12-03 08:00:00",
    "segment": "live"
   }
@@ -129,6 +119,17 @@
  "positions_replay_hidden": 0,
  "positions_note": "只披露比值与价位，不披露数量、风险金额、名义头寸、保证金占用",
  "recent_closed": [
+  {
+   "pair": "ETHUSDT",
+   "coin": "ETH",
+   "side": "short",
+   "pattern": "TF20-S",
+   "opened_at": "2026-12-03 08:00:00",
+   "closed_at": "2026-12-03 16:00:00",
+   "exit_reason": "trail",
+   "r": -0.45,
+   "pnl_pct": -0.54
+  },
   {
    "pair": "BTCUSDT",
    "coin": "BTC",
@@ -249,43 +250,32 @@
    "exit_reason": "trail",
    "r": 0.31,
    "pnl_pct": 0.93
-  },
-  {
-   "pair": "BTCUSDT",
-   "coin": "BTC",
-   "side": "short",
-   "pattern": "X50-S",
-   "opened_at": "2026-10-29 20:00:00",
-   "closed_at": "2026-11-01 08:00:00",
-   "exit_reason": "trail",
-   "r": 1.82,
-   "pnl_pct": 5.45
   }
  ],
  "market": [
   {
    "coin": "ETH",
    "pair": "ETHUSDT",
-   "close": 1611.11,
-   "gap_ema200_pct": -14.25,
-   "atr_pct": 2.88,
-   "atr_rank": 0.949,
-   "er_rank": 0.286,
+   "close": 1570.12,
+   "gap_ema200_pct": -16.29,
+   "atr_pct": 3.02,
+   "atr_rank": 0.96,
+   "er_rank": 0.503,
    "dir": "bear",
    "vol": "H",
-   "trend": "C",
-   "gate_pass": false,
+   "trend": "T",
+   "gate_pass": true,
    "can_long": false,
-   "can_short": false
+   "can_short": true
   },
   {
    "coin": "BTC",
    "pair": "BTCUSDT",
-   "close": 54682.14,
-   "gap_ema200_pct": -17.06,
-   "atr_pct": 2.88,
-   "atr_rank": 0.992,
-   "er_rank": 0.704,
+   "close": 51356.43,
+   "gap_ema200_pct": -21.93,
+   "atr_pct": 3.38,
+   "atr_rank": 0.995,
+   "er_rank": 0.873,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -296,11 +286,11 @@
   {
    "coin": "SOL",
    "pair": "SOLUSDT",
-   "close": 68.14,
-   "gap_ema200_pct": -13.6,
-   "atr_pct": 3.08,
-   "atr_rank": 0.94,
-   "er_rank": 0.473,
+   "close": 66.49,
+   "gap_ema200_pct": -15.56,
+   "atr_pct": 3.24,
+   "atr_rank": 0.958,
+   "er_rank": 0.601,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -311,17 +301,17 @@
   {
    "coin": "ADA",
    "pair": "ADAUSDT",
-   "close": 0.1427,
-   "gap_ema200_pct": -12.58,
-   "atr_pct": 3.04,
-   "atr_rank": 0.895,
-   "er_rank": 0.161,
+   "close": 0.1368,
+   "gap_ema200_pct": -16.06,
+   "atr_pct": 3.41,
+   "atr_rank": 0.947,
+   "er_rank": 0.518,
    "dir": "bear",
    "vol": "H",
-   "trend": "C",
-   "gate_pass": false,
+   "trend": "T",
+   "gate_pass": true,
    "can_long": false,
-   "can_short": false
+   "can_short": true
   }
  ],
  "risk": {
