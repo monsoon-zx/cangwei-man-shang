@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
- "generated_at": "2026-12-07T20:09:36+08:00",
- "as_of_bar_utc": "2026-12-07 08:00:00",
+ "generated_at": "2026-12-08T00:11:34+08:00",
+ "as_of_bar_utc": "2026-12-07 12:00:00",
  "data_lag_bars": 0,
  "strategy": {
   "name": "加密趋势策略 v3.4",
@@ -249,26 +249,26 @@
   {
    "coin": "ETH",
    "pair": "ETHUSDT",
-   "close": 1479.21,
-   "gap_ema200_pct": -17.42,
-   "atr_pct": 3.85,
-   "atr_rank": 0.978,
-   "er_rank": 0.176,
+   "close": 1473.1,
+   "gap_ema200_pct": -17.61,
+   "atr_pct": 3.82,
+   "atr_rank": 0.977,
+   "er_rank": 0.537,
    "dir": "bear",
    "vol": "H",
-   "trend": "C",
-   "gate_pass": false,
+   "trend": "T",
+   "gate_pass": true,
    "can_long": false,
-   "can_short": false
+   "can_short": true
   },
   {
    "coin": "BTC",
    "pair": "BTCUSDT",
-   "close": 47599.32,
-   "gap_ema200_pct": -23.23,
-   "atr_pct": 4.15,
+   "close": 47614.25,
+   "gap_ema200_pct": -23.03,
+   "atr_pct": 4.16,
    "atr_rank": 0.993,
-   "er_rank": 0.516,
+   "er_rank": 0.728,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -279,32 +279,32 @@
   {
    "coin": "SOL",
    "pair": "SOLUSDT",
-   "close": 62.23,
-   "gap_ema200_pct": -17.26,
-   "atr_pct": 3.78,
-   "atr_rank": 0.975,
-   "er_rank": 0.17,
+   "close": 61.34,
+   "gap_ema200_pct": -18.29,
+   "atr_pct": 3.81,
+   "atr_rank": 0.977,
+   "er_rank": 0.593,
    "dir": "bear",
    "vol": "H",
-   "trend": "C",
-   "gate_pass": false,
+   "trend": "T",
+   "gate_pass": true,
    "can_long": false,
-   "can_short": false
+   "can_short": true
   },
   {
    "coin": "ADA",
    "pair": "ADAUSDT",
-   "close": 0.1308,
-   "gap_ema200_pct": -16.18,
-   "atr_pct": 3.63,
-   "atr_rank": 0.953,
-   "er_rank": 0.261,
+   "close": 0.1304,
+   "gap_ema200_pct": -16.3,
+   "atr_pct": 3.57,
+   "atr_rank": 0.949,
+   "er_rank": 0.579,
    "dir": "bear",
    "vol": "H",
-   "trend": "C",
-   "gate_pass": false,
+   "trend": "T",
+   "gate_pass": true,
    "can_long": false,
-   "can_short": false
+   "can_short": true
   }
  ],
  "risk": {
@@ -327,7 +327,7 @@
   {
    "level": "warning",
    "code": "funding_stale",
-   "message": "资金费数据已 36 天未更新，近期交易按 0 费率计"
+   "message": "资金费数据已 37 天未更新，近期交易按 0 费率计"
   }
  ]
 }
