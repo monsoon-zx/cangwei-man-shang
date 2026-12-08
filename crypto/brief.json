@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
- "generated_at": "2026-12-09T00:19:49+08:00",
- "as_of_bar_utc": "2026-12-08 12:00:00",
+ "generated_at": "2026-12-09T04:21:35+08:00",
+ "as_of_bar_utc": "2026-12-08 16:00:00",
  "data_lag_bars": 0,
  "strategy": {
   "name": "加密趋势策略 v3.4",
@@ -110,6 +110,20 @@
  "equity_curve_consistent": true,
  "positions": [
   {
+   "coin": "ETH",
+   "pair": "ETHUSDT",
+   "side": "short",
+   "pattern": "TF10-S",
+   "entry": 1411.6076220000002,
+   "stop": 1483.125526445847,
+   "stop_dist_pct": 5.07,
+   "lev_nominal": 19.7,
+   "lev_suggested": 10,
+   "r_now": -0.33,
+   "opened_at": "2026-12-08 16:00:00",
+   "segment": "live"
+  },
+  {
    "coin": "SOL",
    "pair": "SOLUSDT",
    "side": "short",
@@ -119,7 +133,7 @@
    "stop_dist_pct": 5.38,
    "lev_nominal": 18.6,
    "lev_suggested": 10,
-   "r_now": 0.18,
+   "r_now": -0.21,
    "opened_at": "2026-12-08 04:00:00",
    "segment": "live"
   }
@@ -264,11 +278,11 @@
   {
    "coin": "ETH",
    "pair": "ETHUSDT",
-   "close": 1411.89,
-   "gap_ema200_pct": -20.14,
-   "atr_pct": 3.38,
-   "atr_rank": 0.962,
-   "er_rank": 0.607,
+   "close": 1435.09,
+   "gap_ema200_pct": -18.67,
+   "atr_pct": 3.29,
+   "atr_rank": 0.958,
+   "er_rank": 0.495,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -279,47 +293,47 @@
   {
    "coin": "BTC",
    "pair": "BTCUSDT",
-   "close": 46371.88,
-   "gap_ema200_pct": -24.0,
-   "atr_pct": 3.57,
-   "atr_rank": 0.985,
-   "er_rank": 0.637,
+   "close": 47684.17,
+   "gap_ema200_pct": -21.68,
+   "atr_pct": 3.48,
+   "atr_rank": 0.983,
+   "er_rank": 0.181,
    "dir": "bear",
    "vol": "H",
-   "trend": "T",
-   "gate_pass": true,
+   "trend": "C",
+   "gate_pass": false,
    "can_long": false,
-   "can_short": true
+   "can_short": false
   },
   {
    "coin": "SOL",
    "pair": "SOLUSDT",
-   "close": 58.77,
-   "gap_ema200_pct": -20.75,
-   "atr_pct": 3.41,
-   "atr_rank": 0.959,
-   "er_rank": 0.557,
+   "close": 60.02,
+   "gap_ema200_pct": -18.91,
+   "atr_pct": 3.4,
+   "atr_rank": 0.958,
+   "er_rank": 0.227,
    "dir": "bear",
    "vol": "H",
-   "trend": "T",
-   "gate_pass": true,
+   "trend": "C",
+   "gate_pass": false,
    "can_long": false,
-   "can_short": true
+   "can_short": false
   },
   {
    "coin": "ADA",
    "pair": "ADAUSDT",
-   "close": 0.1285,
-   "gap_ema200_pct": -16.69,
-   "atr_pct": 2.96,
-   "atr_rank": 0.857,
-   "er_rank": 0.489,
+   "close": 0.1292,
+   "gap_ema200_pct": -16.1,
+   "atr_pct": 2.94,
+   "atr_rank": 0.847,
+   "er_rank": 0.342,
    "dir": "bear",
    "vol": "H",
-   "trend": "T",
-   "gate_pass": true,
+   "trend": "N",
+   "gate_pass": false,
    "can_long": false,
-   "can_short": true
+   "can_short": false
   }
  ],
  "risk": {
