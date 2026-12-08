@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
- "generated_at": "2026-12-08T20:18:30+08:00",
- "as_of_bar_utc": "2026-12-08 08:00:00",
+ "generated_at": "2026-12-09T00:19:49+08:00",
+ "as_of_bar_utc": "2026-12-08 12:00:00",
  "data_lag_bars": 0,
  "strategy": {
   "name": "加密趋势策略 v3.4",
@@ -119,7 +119,7 @@
    "stop_dist_pct": 5.38,
    "lev_nominal": 18.6,
    "lev_suggested": 10,
-   "r_now": -0.32,
+   "r_now": 0.18,
    "opened_at": "2026-12-08 04:00:00",
    "segment": "live"
   }
@@ -264,11 +264,11 @@
   {
    "coin": "ETH",
    "pair": "ETHUSDT",
-   "close": 1458.57,
-   "gap_ema200_pct": -17.66,
-   "atr_pct": 3.25,
-   "atr_rank": 0.957,
-   "er_rank": 0.509,
+   "close": 1411.89,
+   "gap_ema200_pct": -20.14,
+   "atr_pct": 3.38,
+   "atr_rank": 0.962,
+   "er_rank": 0.607,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -279,11 +279,11 @@
   {
    "coin": "BTC",
    "pair": "BTCUSDT",
-   "close": 47874.96,
-   "gap_ema200_pct": -21.73,
-   "atr_pct": 3.43,
-   "atr_rank": 0.983,
-   "er_rank": 0.488,
+   "close": 46371.88,
+   "gap_ema200_pct": -24.0,
+   "atr_pct": 3.57,
+   "atr_rank": 0.985,
+   "er_rank": 0.637,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -294,11 +294,11 @@
   {
    "coin": "SOL",
    "pair": "SOLUSDT",
-   "close": 60.37,
-   "gap_ema200_pct": -18.76,
-   "atr_pct": 3.31,
-   "atr_rank": 0.95,
-   "er_rank": 0.593,
+   "close": 58.77,
+   "gap_ema200_pct": -20.75,
+   "atr_pct": 3.41,
+   "atr_rank": 0.959,
+   "er_rank": 0.557,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -309,11 +309,11 @@
   {
    "coin": "ADA",
    "pair": "ADAUSDT",
-   "close": 0.1302,
-   "gap_ema200_pct": -15.73,
+   "close": 0.1285,
+   "gap_ema200_pct": -16.69,
    "atr_pct": 2.96,
    "atr_rank": 0.857,
-   "er_rank": 0.466,
+   "er_rank": 0.489,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -342,7 +342,7 @@
   {
    "level": "warning",
    "code": "funding_stale",
-   "message": "资金费数据已 37 天未更新，近期交易按 0 费率计"
+   "message": "资金费数据已 38 天未更新，近期交易按 0 费率计"
   }
  ]
 }
