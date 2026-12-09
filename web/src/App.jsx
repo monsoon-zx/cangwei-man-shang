@@ -10,6 +10,8 @@ import {
   MenuUnfoldOutlined,
   MenuOutlined,
   FundProjectionScreenOutlined,
+  LineChartOutlined,
+  ScheduleOutlined,
 } from '@ant-design/icons';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { AuthProvider, UserBadge, useAuth } from './auth';
@@ -21,6 +23,8 @@ import Holdings from './pages/Holdings';
 import Crypto from './pages/Crypto';
 import Options from './pages/Options';
 import Settings from './pages/Settings';
+import Paper from './pages/Paper';
+import Jobs from './pages/Jobs';
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
@@ -74,7 +78,9 @@ function SidebarContent({ collapsed, onCollapse, onNavigate, currentPath, menuIt
         <Menu
           theme="light"
           mode="inline"
-          selectedKeys={[currentPath.startsWith('/stock') ? '/signals' : currentPath]}
+          selectedKeys={[currentPath.startsWith('/stock') ? '/signals'
+            : currentPath.startsWith('/paper') ? '/paper'
+            : currentPath]}
           items={menuItems}
           onClick={({ key }) => { onNavigate(key); if (isMobile) onCollapse(false); }}
           style={{ border: 'none' }}
@@ -149,23 +155,18 @@ function AppShell() {
     { key: '/', icon: <DashboardOutlined />, label: '市场总览' },
     { key: '/signals', icon: <ThunderboltOutlined />, label: '价值信号' },
     { key: '/crypto', icon: <WalletOutlined />, label: '加密货币' },
+    { key: '/paper', icon: <LineChartOutlined />, label: '模拟盘' },
     { key: '/options', icon: <FundProjectionScreenOutlined />, label: '期权策略' },
     { key: '/holdings', icon: <StarOutlined />, label: '自选持仓' },
+    { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
     { key: '/settings', icon: <ControlOutlined />, label: '策略配置', adminOnly: true },
   ];
 
   const menuItems = allMenuItems.filter(item => !item.adminOnly || user?.role === 'admin');
 
-  const getPageTitle = () => {
-    const map = { '/': '市场总览', '/signals': '价值信号', '/crypto': '加密货币',
-      '/options': '期权策略', '/holdings': '自选持仓', '/settings': '策略配置' };
-    for (const [path, title] of Object.entries(map)) {
-      if (location.pathname.startsWith(path) && path !== '/') return title;
-      if (location.pathname === path) return title;
-    }
-    if (location.pathname.startsWith('/stock')) return '个股详情';
-    return '';
-  };
+  const getPageTitle = () => allMenuItems.find(item => item.key === location.pathname)?.label
+    || (location.pathname.startsWith('/stock/') ? '个股详情' : '')
+    || (location.pathname.startsWith('/paper') ? '模拟盘' : '');
 
   const currentTime = new Date();
 
@@ -272,6 +273,9 @@ function AppShell() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/signals" element={<Signals />} />
             <Route path="/crypto" element={<Crypto />} />
+            <Route path="/paper" element={<Paper />} />
+            <Route path="/paper/:market" element={<Paper />} />
+            <Route path="/jobs" element={<Jobs />} />
             <Route path="/options" element={<Options />} />
             <Route path="/stock/:code" element={<StockDetail />} />
             <Route path="/holdings" element={<Holdings />} />

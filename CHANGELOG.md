@@ -1,5 +1,41 @@
 # Changelog
 
+## v1.10.0 (2026-12-09)
+
+### ✨ Web 端重启：模拟盘统一入口 + 任务中心
+
+**背景**：A 股选股层验证下来 α≈0（Issue #53 七个方案 walk-forward 回测，收益差异全部来自仓位敞口），方向转向产品侧——把 web 端捡起来，模拟盘有界面，定时任务集中管。
+
+**新增 API**
+- `GET /api/paper/ashare` — A 股模拟盘账本（净值/回撤/曲线/持仓/成交/日报）
+- `GET /api/paper/crypto` — 加密模拟盘（读公开简报 `brief` 分支，失败降级本地账本）
+- `GET /api/jobs` — 任务列表与运行状态
+- `POST /api/jobs/:name/run` — 手动触发，`ADMIN_SECRET` Bearer 鉴权（`timingSafeEqual` 比对）
+
+**新增页面**
+- 模拟盘：单一菜单入口，A 股 / 加密 双 Tab（`/paper`、`/paper/:market`）
+- 任务中心：4 个 job 状态与手动运行，未配置依赖时只展示不可运行
+
+**任务迁移（默认全部禁用）**
+- `ashare-snapshot-pipeline` 工作日 15:30、`crypto-4h-update` 每 4 小时、`crypto-daily-brief` 每天 22:00、`paper-ashare-daily` 工作日 17:15
+- 引擎不在本仓库，通过 `ENGINE_DIR` / `PYTHON_BIN` / `ENABLED_JOBS` 注入；缺任一项则该任务保持 `disabled`
+- 同组任务互斥，避免 4H 更新与每日简报并发写同一份账本
+
+**下线**
+- News 页面 + `/api/news`（纯 mock 数据）、`/api/debug/score/:code`
+- api/index.js 中未使用的 `getNews` / `getDataSource` / `setDataSource`；server.js 中未使用的期权导出
+
+**修复与加固**
+- 加密简报字段映射修正：`equity_curve[].index`（原按 `.value` 取值，导致曲线全空）、`performance.nav_index` 按 `index_base` 折算净值倍数（原直接当倍数会差 100 倍）、`performance.drawdown_pct`、`recent_closed[]`、`generated_at`
+- 内置 A 股账本快照 `data/paper_ashare/`（state.json / trades.csv / report.md），使 A 股面板在无本地目录的部署环境也有数据
+- `DISABLE_LEGACY_SCORING` 判据统一为严格等于 `'true'`（原 `!process.env.X` 与 `!== 'true'` 两套写法并存）
+- A 股原有 6 条 cron 显式声明 `timezone: 'UTC'`，不再依赖宿主时区；新任务声明 `Asia/Shanghai`
+- `/api/market/overview` 无指数数据时返回 503 并给出中文提示，Dashboard 增加错误态与重试
+
+### 🔧 版本号统一
+
+`VERSION`(v1.9.5) / `package.json`(1.9.3) / `package-lock.json`(1.9.3) 三处长期不一致，本次统一为 **1.10.0**。
+
 ## v1.9.5 (2026-11-03)
 
 ### 🩹 根治：K 线同步改由监控任务自愈（绕开 workflow scope 死结）

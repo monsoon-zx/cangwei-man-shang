@@ -6,9 +6,11 @@ const cors = require('cors');
 const cron = require('node-cron');
 const path = require('path');
 const fs = require('fs');
+const { timingSafeEqual } = require('node:crypto');
+const { spawn } = require('node:child_process');
 
 // ========== 启动前种子数据检查 ==========
-if (!process.env.TURSO_AUTH_TOKEN) {
+if (process.env.NODE_ENV !== 'localdev' && !process.env.SUPABASE_DB_URL && !process.env.DATABASE_URL) {
   (function initSeed() {
     const dbPath = path.join(__dirname, 'data', 'stock_advisor.db');
     const seedPath = path.join(__dirname, 'data', 'seed.db');
@@ -22,7 +24,7 @@ if (!process.env.TURSO_AUTH_TOKEN) {
   })();
 }
 
-const { dbGet, dbAll, dbRun, dbBatch, dbIsReady, usePostgres, useTurso, client } = require('./src/data/db');
+const { dbGet, dbAll, dbRun, dbBatch, dbIsReady, usePostgres, useTurso } = require('./src/data/db');
 const stockPool = require('./src/data/stock_pool');
 const ds = require('./src/data/datasources');
 const tq = ds;
@@ -33,6 +35,8 @@ const { scoreAllStocks, classifyIndustry, syncFinancialData, calcQualityScore, c
 const { getMarketOverview, calcMarketConcentration } = require('./src/data/money_flow');
 const dayjs = require('dayjs');
 
+const legacyScoringDisabled = process.env.DISABLE_LEGACY_SCORING === 'true';
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -42,7 +46,8 @@ app.use(express.json());
 app.get('/api/market/overview', async (req, res) => {
   try {
     const marketData = await getMarketOverview();
-    const indices = marketData.indices.length > 0 ? marketData.indices : await tq.getIndexQuotes();
+    const indices = (marketData.indices.length ? marketData.indices : await tq.getIndexQuotes()) || [];
+    if (!indices.length) return res.status(503).json({ error: '指数行情暂不可用，请稍后重试' });
     let sectors = await dbAll(`SELECT sector_code, sector_name, change_pct, leader_name, leader_pct FROM sector_daily ORDER BY trade_date DESC, change_pct DESC LIMIT 40`);
     if (sectors.length === 0) {
       try { const live = await ds.getSectorList(); sectors = (live || []).slice(0, 40).map(s => ({ sector_code: s.sector_code, sector_name: s.sector_name, change_pct: s.change_pct, leader_name: s.leader_name || '', leader_pct: s.leader_pct || 0 })); } catch(e) {}
@@ -98,7 +103,7 @@ app.get('/api/market/overview', async (req, res) => {
       temperature: { value: temp, label: tempDesc, suggested_position: suggestedPos, median_pe: +medianPE.toFixed(1), color: tempColor, breakdown: tempBreakdown, total_amount: totalAmount, concentration: conc, top_flow_sectors: concentration.top_sectors, worst_flow_sectors: concentration.worst_sectors },
       signal_counts: signalCounts, top_stocks: topStocks, sectors: sectors.slice(0, 10), total_stocks: scores.length,
     });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { console.warn('[market/overview]', e.message); res.status(503).json({ error: '市场数据暂不可用，请稍后重试' }); }
 });
 
 app.get('/api/stocks', async (req, res) => {
@@ -283,7 +288,7 @@ app.post('/api/sync', async (req, res) => {
         result.indCount = indCount;
 
         emitProgress('score', '计算多因子评分...', 80);
-        if (!process.env.DISABLE_LEGACY_SCORING) {
+        if (!legacyScoringDisabled) {
           await scoreAllStocks(true, currentSettings);
         } else {
           console.log('[sync] DISABLE_LEGACY_SCORING=true，跳过旧引擎全量评分');
@@ -292,7 +297,7 @@ app.post('/api/sync', async (req, res) => {
         try { emitProgress('pool', '更新关注池...', 97); await stockPool.updateStockPool(200); } catch(e) { console.log('pool update error:', e.message); }
       } else {
         // 增量模式：若禁用了旧打分引擎，则跳过本地评分（由外部 upload 灌入新打分）
-        if (!process.env.DISABLE_LEGACY_SCORING) {
+        if (!legacyScoringDisabled) {
           emitProgress('score', '增量同步：快速评分中...', 60);
           await scoreAllStocks(false, currentSettings);
           emitProgress('score', '评分完成', 95);
@@ -349,6 +354,9 @@ app.post('/api/sync/step', async (req, res) => {
   const batchSize = parseInt(req.body?.batchSize || req.query?.batchSize) || SYNC_BATCH_SIZE;
 
   if (!step) return res.status(400).json({ error: '缺少step参数' });
+  if (legacyScoringDisabled && ['score', 'score-codes', 'score-batch'].includes(step)) {
+    return res.status(409).json({ error: '旧评分已关闭，请使用 /api/scores/upload' });
+  }
 
   try {
     const startTime = Date.now();
@@ -862,7 +870,7 @@ app.post('/api/sync/step', async (req, res) => {
         nextStep = 'finance';
         const r = await runStepFinance(startTime, batchSize * 2);
         stepResult = r;
-      } else if (status.scores < status.pool && process.env.DISABLE_LEGACY_SCORING !== 'true') {
+      } else if (status.scores < status.pool && !legacyScoringDisabled) {
         // 评分不够→评分（旧引擎，可通过 DISABLE_LEGACY_SCORING=true 关闭）
         nextStep = 'score';
         await scoreAllStocks(false, userSettings);
@@ -1235,11 +1243,11 @@ app.post('/api/settings', async (req, res) => {
   await saveSettingsToDB(userSettings);
   setTimeout(async () => {
     try {
-      console.log('[settings] 设置已变更，重新计算评分...');
-      await scoreAllStocks(true, userSettings);
+      console.log('[settings] 设置已变更，更新评分与信号...');
+      if (!legacyScoringDisabled) await scoreAllStocks(true, userSettings);
       try { await calcAllCrowding(); } catch(e) {}
       try { await calcAllShortSignals(); } catch(e) {}
-      console.log('[settings] 重新评分完成');
+      console.log('[settings] 更新完成');
     } catch(e) { console.error('[settings] 重新评分失败:', e.message); }
   }, 100);
   res.json({ ok: true, settings: userSettings });
@@ -1254,9 +1262,9 @@ app.get('/api/version', (req, res) => {
 
 // ========== 期权模块 ==========
 const { publicClient: deribit } = require('./src/options/deribit');
-const { priceOption, impliedVolatility, timeToExpiry } = require('./src/options/pricing');
-const { calcProfitCurve, detectStrategy, summarizeStrategy, calcLegPnL } = require('./src/options/calculator');
-const { gammaExplosion, coveredCall, protectivePut, shortStrangle, longStraddle, scanAllSignals } = require('./src/options/strategies');
+const { priceOption } = require('./src/options/pricing');
+const { calcProfitCurve, summarizeStrategy } = require('./src/options/calculator');
+const { scanAllSignals } = require('./src/options/strategies');
 const { getHistoricalKlines, calcHistoricalVolatility } = require('./src/options/marketData');
 const { runAllBacktests } = require('./src/options/backtest');
 
@@ -1577,26 +1585,6 @@ app.post('/api/stock-pool/add', async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// 新闻代理
-app.get('/api/news', (req, res) => {
-  const type = req.query.type || 'market';
-  const mockNews = {
-    market: [
-      { title: 'A股三大指数集体收跌，两市成交额超1.9万亿', time: '15:00', source: '财经快讯', tag: '大盘' },
-      { title: '市场放量下跌，机构建议控制仓位等待企稳', time: '15:15', source: '券商策略', tag: '策略' },
-      { title: '央行公开市场净投放，资金面平稳', time: '09:45', source: '宏观', tag: '宏观' },
-    ],
-    stock: [
-      { title: '半导体板块逆市飘红，国产替代持续推进', time: '14:20', source: '板块跟踪', tag: '板块' },
-      { title: '新能源赛道集体调整，短期承压', time: '14:35', source: '盘面观察', tag: '板块' },
-    ],
-    global: [
-      { title: '美股三大指数隔夜涨跌不一', time: '06:00', source: '全球市场', tag: '大盘' },
-    ],
-  };
-  res.json({ items: mockNews[type] || [] });
-});
-
 // ========== 持仓管理 API ==========
 app.get('/api/portfolio', async (req, res) => {
   try {
@@ -1642,6 +1630,358 @@ app.get('/api/portfolio/closed', async (req, res) => {
   try { const closed = await dbAll(`SELECT * FROM portfolio WHERE status='closed' ORDER BY buy_date DESC`); res.json({ closed }); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+// ========== 模拟盘（只读） ==========
+const publicCryptoBrief = 'https://raw.githubusercontent.com/monsoon-zx/cangwei-man-shang/brief/crypto/brief.json';
+const paperRoot = path.join(__dirname, 'data');
+
+async function readPaperFile(file, asJson = false) {
+  try {
+    const text = (await fs.promises.readFile(file, 'utf8')).replace(/^\uFEFF/, '');
+    return asJson ? JSON.parse(text) : text;
+  } catch (e) {
+    // 引擎可能正在写文件；可继续展示其他已读到的产物。
+    if (e.code !== 'ENOENT') console.warn('[paper] 无法读取模拟盘产物:', path.basename(file));
+    return null;
+  }
+}
+
+function paperNumber(value) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function paperText(value) {
+  return typeof value === 'string' ? value : null;
+}
+
+function paperCurve(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap(row => {
+    const date = paperText(row?.date ?? row?.t ?? row?.time);
+    // 公开简报的曲线点是 {t, index}，index 为以 index_base 为基数的指数。
+    const value = paperNumber(row?.equity ?? row?.value ?? row?.v ?? row?.nav ?? row?.index);
+    return date && value !== null ? [{ date, value }] : [];
+  }).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function paperPositions(rows) {
+  if (!rows || typeof rows !== 'object') return null;
+  const positions = Array.isArray(rows) ? rows.map(row => [null, row]) : Object.entries(rows);
+  return positions.flatMap(([key, row]) => {
+    const symbol = paperText(row?.code ?? row?.pair ?? row?.symbol ?? key);
+    if (!symbol) return [];
+    return [{
+      symbol, name: paperText(row?.name), side: paperText(row?.side),
+      quantity: paperNumber(row?.shares ?? row?.qty ?? row?.quantity),
+      price: paperNumber(row?.last_price ?? row?.mark_price ?? row?.entry_price ?? row?.entry),
+      weight: paperNumber(row?.weight_pct ?? row?.position_pct),
+    }];
+  });
+}
+
+function paperTrades(rows) {
+  if (!Array.isArray(rows)) return null;
+  return rows.flatMap(row => {
+    // 公开简报的已平仓记录用 closed_at 作为成交时间。
+    const date = paperText(row?.date ?? row?.t_out ?? row?.time ?? row?.closed_at);
+    const symbol = paperText(row?.code ?? row?.pair ?? row?.symbol);
+    if (!date || !symbol) return [];
+    return [{
+      date, symbol, side: paperText(row?.side),
+      quantity: paperNumber(row?.shares ?? row?.qty ?? row?.quantity),
+      price: paperNumber(row?.price ?? row?.exit),
+    }];
+  }).reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
+}
+
+function parsePaperCsv(text) {
+  if (!text) return null;
+  // 保留引号内的逗号、换行和双引号，兼容 Python csv.DictWriter。
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (quoted && text[i + 1] === '"') { field += '"'; i++; }
+      else quoted = !quoted;
+    } else if (!quoted && ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (!quoted && ch === '\n') {
+      rows.push([...row, field.replace(/\r$/, '')]);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (!quoted && (row.length || field)) rows.push([...row, field.replace(/\r$/, '')]);
+  const headers = rows.shift() || [];
+  return rows.filter(row => row.length === headers.length).map(row =>
+    Object.fromEntries(headers.map((header, i) => [header, row[i]])));
+}
+
+async function readPaperLedger(dir, includeReport = false) {
+  const [state, trades, report] = await Promise.all([
+    readPaperFile(path.join(dir, 'state.json'), true),
+    readPaperFile(path.join(dir, 'trades.csv')),
+    includeReport ? readPaperFile(path.join(dir, 'report.md')) : null,
+  ]);
+  return { state, trades: parsePaperCsv(trades), report };
+}
+
+function drawdownPercent(equity, peak) {
+  return equity !== null && peak > 0 ? Math.max(0, (1 - equity / peak) * 100) : null;
+}
+
+app.get('/api/paper/ashare', async (req, res) => {
+  const dir = process.env.PAPER_ASHARE_DIR || path.join(paperRoot, 'paper_ashare');
+  const { state, trades, report } = await readPaperLedger(dir, true);
+  const curve = paperCurve(state?.equity_curve);
+  const equity = curve.at(-1)?.value ?? null;
+  const peak = curve.reduce((max, point) => Math.max(max, point.value), paperNumber(state?.initial_capital) ?? 0);
+  const positions = paperPositions(state?.positions)?.map(position => {
+    const { price, quantity, weight } = position;
+    return { ...position, weight: weight ?? (equity > 0 && price !== null && quantity !== null
+      ? (100 * price * quantity) / equity : null) };
+  }) ?? null;
+  const recentTrades = paperTrades(trades?.length ? trades : state?.trades ?? trades);
+  const available = equity !== null || positions !== null || recentTrades !== null || Boolean(report);
+  res.json({
+    available, source: 'ashare-ledger', asOf: curve.at(-1)?.date ?? paperText(state?.last_exec_date),
+    equity, currency: 'CNY', drawdownPct: drawdownPercent(equity, peak), curve, curveLabel: '模拟权益（CNY）',
+    positions, trades: recentTrades, report: report?.slice(0, 60000) ?? null,
+    notice: available ? null : '暂无 A 股模拟盘产物。请检查 PAPER_ASHARE_DIR。',
+  });
+});
+
+async function loadCryptoBrief() {
+  if (process.env.PAPER_CRYPTO_BRIEF_FILE) return readPaperFile(process.env.PAPER_CRYPTO_BRIEF_FILE, true);
+  try {
+    const response = await fetch(publicCryptoBrief, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/paper/crypto', async (req, res) => {
+  const dir = process.env.PAPER_CRYPTO_DIR;
+  const [brief, ledger] = await Promise.all([
+    loadCryptoBrief(),
+    dir ? readPaperLedger(dir) : null,
+  ]);
+  const summary = brief?.summary ?? brief;
+  const performance = brief?.performance ?? summary?.performance ?? {};
+  const state = ledger?.state;
+  const publicCurve = paperCurve(brief?.equity_curve ?? brief?.curve ?? summary?.equity_curve);
+  const publicEquity = paperNumber(summary?.equity);
+  // 简报的 nav_index 是以 index_base（默认 100）为基数的指数，需折算成净值倍数。
+  const navIndex = paperNumber(performance.nav_index ?? summary?.nav_index);
+  const indexBase = paperNumber(performance.index_base);
+  const publicNav = navIndex !== null && indexBase
+    ? navIndex / indexBase
+    : paperNumber(summary?.nav_live ?? summary?.nav);
+  const publicPositions = paperPositions(brief?.positions) ?? paperPositions(brief?.holdings ?? summary?.positions);
+  const publicTrades = paperTrades(brief?.recent_closed ?? brief?.recent_trades ?? brief?.trades ?? summary?.recent_trades);
+  const publicDrawdown = paperNumber(performance.drawdown_pct ?? summary?.drawdown_pct ?? summary?.max_drawdown_pct);
+  const publicCurveDrawdown = drawdownPercent(publicCurve.at(-1)?.value ?? null,
+    publicCurve.reduce((peak, point) => Math.max(peak, point.value), 0));
+  const report = paperText(brief?.report ?? brief?.report_md ?? summary?.report);
+  const publicAvailable = publicEquity !== null || publicNav !== null || publicPositions !== null ||
+    publicTrades !== null || publicDrawdown !== null || Boolean(report);
+  const localCurve = paperCurve(state?.curve_tail);
+  const localNav = paperNumber(state?.nav_live);
+  const localPositions = paperPositions(state?.holding);
+  const localTrades = paperTrades(ledger?.trades?.length ? ledger.trades : state?.closed_recent ?? ledger?.trades);
+  const localEquity = paperNumber(state?.equity) ?? localCurve.at(-1)?.value ?? null;
+  const localAvailable = localNav !== null || localEquity !== null || localPositions !== null || localTrades !== null;
+  const available = publicAvailable || localAvailable;
+  res.json({
+    available,
+    source: publicAvailable ? 'crypto-brief' : localAvailable ? 'crypto-ledger' : null,
+    asOf: publicAvailable
+      ? paperText(brief?.generated_at ?? brief?.as_of_bar_utc ?? brief?.updated_at ?? brief?.date ?? summary?.last_bar)
+      : paperText(state?.last_bar),
+    equity: publicAvailable ? publicEquity : localEquity,
+    currency: publicAvailable ? paperText(summary?.currency) : null,
+    nav: publicAvailable ? publicNav : localNav,
+    drawdownPct: publicAvailable
+      ? (publicDrawdown === null ? publicCurveDrawdown : Math.abs(publicDrawdown))
+      : localNav !== null
+        ? drawdownPercent(localNav, paperNumber(state?.nav_live_peak))
+        : drawdownPercent(localEquity, paperNumber(state?.peak)),
+    drawdownLabel: publicAvailable && summary?.drawdown_pct == null
+      ? (publicDrawdown === null ? '曲线区间当前回撤' : '最大回撤')
+      : '当前回撤',
+    curve: publicCurve.length ? publicCurve : localCurve,
+    curveLabel: publicCurve.length ? '公开简报曲线' : '本地引擎权益曲线（含回放口径）',
+    positions: publicPositions ?? localPositions, trades: publicTrades ?? localTrades,
+    report: report?.slice(0, 60000) ?? null,
+    notice: publicAvailable ? null : localAvailable ? '公开简报暂不可用，显示本地账本。' : '暂无可读取的加密模拟盘简报或本地账本。',
+  });
+});
+
+// ========== WorkBuddy 任务中心 ==========
+const jobTimezone = 'Asia/Shanghai';
+const enabledJobs = new Set((process.env.ENABLED_JOBS || '').split(',').map(name => name.trim()));
+const engineDir = process.env.ENGINE_DIR ? path.resolve(process.env.ENGINE_DIR) : null;
+const pythonBin = process.env.PYTHON_BIN ? path.resolve(process.env.PYTHON_BIN) : null;
+const overviewCheckUrl = process.env.ASHARE_OVERVIEW_URL;
+function overviewUrlRequirement() {
+  if (!overviewCheckUrl) return '缺少 ASHARE_OVERVIEW_URL';
+  try {
+    const url = new URL(overviewCheckUrl);
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return null;
+  } catch {}
+  return 'ASHARE_OVERVIEW_URL 必须是无内嵌凭证的 HTTP(S) URL';
+}
+const jobDefinitions = [
+  ['ashare-snapshot-pipeline', 'A 股收盘快照', '30 15 * * 1-5', 'ashare-snapshot', [
+    ['daily_snapshot.py'], ['upload_scores.py'], ['daily_report.py'],
+  ]],
+  ['crypto-4h-update', '加密 4H 模拟盘', '0 */4 * * *', 'crypto', [
+    ['crypto_paper_v3.py'], ['crypto_orders.py'], ['publish_crypto_brief.py', '--quiet'],
+  ]],
+  ['crypto-daily-brief', '加密每日简报', '0 22 * * *', 'crypto', [
+    ['crypto_paper_v3.py'], ['publish_crypto_brief.py'], ['publish_algo_encrypted.py'],
+  ]],
+  ['paper-ashare-daily', 'A 股模拟盘日报', '15 17 * * 1-5', 'ashare-paper', [
+    ['paper_ashare.py', '--daily'],
+  ]],
+];
+const activeJobGroups = new Set();
+
+function jobRequirements(name, steps) {
+  const requirements = [];
+  if (!enabledJobs.has(name)) requirements.push(`ENABLED_JOBS 未包含 ${name}`);
+  if (!engineDir) requirements.push('缺少 ENGINE_DIR');
+  if (!pythonBin) requirements.push('缺少 PYTHON_BIN');
+  else {
+    try { fs.accessSync(pythonBin, fs.constants.X_OK); } catch { requirements.push('PYTHON_BIN 不可执行'); }
+  }
+  if (engineDir) {
+    for (const [script] of steps) {
+      try { fs.accessSync(path.join(engineDir, script), fs.constants.R_OK); }
+      catch { requirements.push(`ENGINE_DIR 缺少可读的 ${script}`); }
+    }
+  }
+  if (name === 'ashare-snapshot-pipeline') {
+    const requirement = overviewUrlRequirement();
+    if (requirement) requirements.push(requirement);
+  }
+  return requirements;
+}
+
+const jobs = new Map(jobDefinitions.map(([name, label, schedule, group, steps]) => {
+  const requirements = jobRequirements(name, steps);
+  return [name, {
+    group, steps,
+    state: {
+      name, label, schedule, timezone: jobTimezone, enabled: requirements.length === 0,
+      requirements, status: requirements.length ? 'disabled' : 'idle',
+      startedAt: null, finishedAt: null, trigger: null, logs: [],
+    },
+  }];
+}));
+
+function logJob(state, message) {
+  state.logs.push(`${new Date().toISOString()} ${message}`);
+  if (state.logs.length > 25) state.logs.shift();
+}
+
+function runPython(script, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(pythonBin, [path.join(engineDir, script), ...args], {
+      cwd: path.dirname(engineDir),
+      env: { ...process.env, TZ: jobTimezone },
+      stdio: ['ignore', 'inherit', 'inherit'],
+      timeout: 45 * 60 * 1000,
+      killSignal: 'SIGKILL',
+    });
+    child.once('error', () => reject(new Error(`${script} 无法启动`)));
+    child.once('close', (code, signal) => {
+      if (code === 0) resolve();
+      else reject(new Error(`${script} 退出（${signal || code}）`));
+    });
+  });
+}
+
+async function executeJob({ group, steps, state }, trigger) {
+  activeJobGroups.add(group);
+  state.status = 'running';
+  state.startedAt = new Date().toISOString();
+  state.finishedAt = null;
+  state.trigger = trigger;
+  state.logs = [];
+  try {
+    for (const [script, ...args] of steps) {
+      logJob(state, `开始 ${script}`);
+      await runPython(script, args);
+      logJob(state, `完成 ${script}`);
+    }
+    if (state.name === 'ashare-snapshot-pipeline') {
+      logJob(state, '检查 /api/market/overview');
+      try {
+        const response = await fetch(overviewCheckUrl, { signal: AbortSignal.timeout(20000) });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!Array.isArray(data.indices) || data.indices.length === 0) throw new Error();
+      } catch {
+        throw new Error('市场总览校验失败，请检查 ASHARE_OVERVIEW_URL 和行情状态');
+      }
+    }
+    state.status = 'succeeded';
+    logJob(state, '任务完成');
+  } catch (e) {
+    state.status = 'failed';
+    // 对外日志只发布固定步骤、退出状态和时间。脚本输出走服务进程日志。
+    logJob(state, e.message);
+  } finally {
+    state.finishedAt = new Date().toISOString();
+    activeJobGroups.delete(group);
+  }
+}
+
+app.get('/api/jobs', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    manualRunAvailable: Boolean(process.env.ADMIN_SECRET),
+    jobs: Array.from(jobs.values(), ({ state }) => state),
+  });
+});
+
+app.post('/api/jobs/:name/run', (req, res) => {
+  const secret = process.env.ADMIN_SECRET;
+  if (!secret) return res.status(503).json({ error: '服务端未配置 ADMIN_SECRET' });
+  const expected = Buffer.from(`Bearer ${secret}`);
+  const provided = Buffer.from(req.get('Authorization') || '');
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    return res.status(403).json({ error: '管理员密钥不正确' });
+  }
+  const job = jobs.get(req.params.name);
+  if (!job) return res.status(404).json({ error: '任务不存在' });
+  if (!job.state.enabled) return res.status(409).json({ error: job.state.requirements.join('；') });
+  if (activeJobGroups.has(job.group)) return res.status(409).json({ error: '已有同组任务正在执行' });
+  void executeJob(job, 'manual');
+  return res.status(202).json(job.state);
+});
+
+function scheduleJobs() {
+  for (const job of jobs.values()) {
+    if (!job.state.enabled) continue;
+    cron.schedule(job.state.schedule, () => {
+      if (activeJobGroups.has(job.group)) {
+        console.log(`[jobs] ${job.state.name} 跳过本次调度：同组任务正在执行`);
+        return;
+      }
+      return executeJob(job, 'cron');
+    }, { timezone: jobTimezone });
+  }
+}
 
 // ========== 静态文件缓存策略 ==========
 const staticPath = path.join(__dirname, 'web', 'dist');
@@ -1747,8 +2087,10 @@ async function runAutoSync(mode = 'incremental') {
       console.log(`[cron] 技术指标: ${indCount}支`);
 
       // 4. 评分（syncFinance=true：仅对缺少财务数据的股票拉取，已有数据的不重复拉）
-      await scoreAllStocks(true, currentSettings);
-      console.log('[cron] 评分完成');
+      if (!legacyScoringDisabled) {
+        await scoreAllStocks(true, currentSettings);
+        console.log('[cron] 评分完成');
+      }
 
       // 5. 短线信号
       try { await calcAllShortSignals(); } catch(e) { console.log('[cron] 短线信号失败:', e.message); }
@@ -1758,8 +2100,10 @@ async function runAutoSync(mode = 'incremental') {
     } else {
       // 增量同步：只更新行情+K线+快速评分（不重算指标和拥挤度）
       console.log('[cron] 增量模式：跳过技术指标/拥挤度重算');
-      await scoreAllStocks(false, currentSettings);
-      console.log('[cron] 快速评分完成');
+      if (!legacyScoringDisabled) {
+        await scoreAllStocks(false, currentSettings);
+        console.log('[cron] 快速评分完成');
+      }
     }
 
     console.log(`[cron] ✅ ${mode === 'full' ? '全量' : '增量'}同步完成`);
@@ -1774,7 +2118,7 @@ async function runAutoSync(mode = 'incremental') {
 cron.schedule('30 16 * * 0', async () => {
   console.log('[cron] 周一00:30(北京时间)，开始更新股票池...');
   try { const r = await stockPool.updateStockPool(200); console.log('[cron] 股票池更新完成:', r); } catch(e) { console.log('[cron] 股票池更新失败:', e.message); }
-});
+}, { timezone: 'UTC' });
 
 // 每月1号凌晨00:00(北京时间)更新动态Universe = UTC上月最后一天16:00
 cron.schedule('0 16 28-31 * *', async () => {
@@ -1791,14 +2135,14 @@ cron.schedule('0 16 28-31 * *', async () => {
       console.log('[cron] 股票池刷新完成:', r2);
     } catch(e) { console.log('[cron] Universe更新失败:', e.message); }
   }
-});
+}, { timezone: 'UTC' });
 
 // 工作日盘中增量同步（北京时间：10:00开盘、11:30午盘、14:00下午盘）
 // 注意：cron使用UTC时间，北京时间 = UTC+8
 // 增量同步：快速行情+K线+评分（不重算指标和拥挤度）
-cron.schedule('0 2 * * 1-5', () => runAutoSync('incremental'));   // UTC 02:00 = 北京10:00
-cron.schedule('30 3 * * 1-5', () => runAutoSync('incremental'));  // UTC 03:30 = 北京11:30
-cron.schedule('0 6 * * 1-5', () => runAutoSync('incremental'));   // UTC 06:00 = 北京14:00
+cron.schedule('0 2 * * 1-5', () => runAutoSync('incremental'), { timezone: 'UTC' });   // UTC 02:00 = 北京10:00
+cron.schedule('30 3 * * 1-5', () => runAutoSync('incremental'), { timezone: 'UTC' });  // UTC 03:30 = 北京11:30
+cron.schedule('0 6 * * 1-5', () => runAutoSync('incremental'), { timezone: 'UTC' });   // UTC 06:00 = 北京14:00
 
 // 收盘后全量同步（北京时间15:30）= UTC 07:30
 // 改为分步同步：先拉K线，后续指标/评分/拥挤度由GitHub Actions轮询触发
@@ -1807,7 +2151,7 @@ cron.schedule('30 7 * * 1-5', async () => {
   await runAutoSync('incremental');
   // 额外触发拥挤度计算
   try { await calcAllCrowding(); } catch(e) { console.log('[cron] 拥挤度失败:', e.message); }
-});
+}, { timezone: 'UTC' });
 
 // 防休眠：每10分钟自ping，保持Render免费版不进入休眠
 // 这样工作日盘中cron任务才能按时触发
@@ -1832,19 +2176,6 @@ async function ensureSeedData() {
   } catch(e) { console.log('[init] 数据库检查失败:', e.message); }
 }
 
-// Debug: 直接测试单只股票评分
-app.get('/api/debug/score/:code', async (req, res) => {
-  try {
-    const { code } = req.params;
-    const val = await dbGet('SELECT pe, pe_ttm, pb FROM valuation WHERE code = ? ORDER BY trade_date DESC LIMIT 1', [code]);
-    const info = await dbGet('SELECT name FROM stock_info WHERE code = ?', [code]);
-    const v = await calcValuationScore(code);
-    const q = await calcQualityScore(code);
-    const dbScores = await dbAll('SELECT trade_date, strategy, valuation_score, valuation_detail, total_score FROM stock_score WHERE code = ? ORDER BY trade_date DESC LIMIT 5', [code]);
-    res.json({ code, name: info?.name, val_from_db: val, valuation_result: v, quality_score: q?.score, db_scores: dbScores });
-  } catch(e) { res.status(500).json({ error: e.message, stack: e.stack?.slice(0,500) }); }
-});
-
 app.listen(PORT, '0.0.0.0', async () => {
   console.log('═══════════════════════════════════════');
   console.log('  🥃 仓位满上 Top Up  服务已启动');
@@ -1853,6 +2184,7 @@ app.listen(PORT, '0.0.0.0', async () => {
   console.log('  数据库: ' + (usePostgres ? 'Supabase/PostgreSQL' : (useTurso ? 'Turso云数据库' : '本地SQLite')));
   console.log('═══════════════════════════════════════');
   
+  scheduleJobs();
   try { await dbIsReady(); } catch(e) { console.log('[init] 数据库初始化等待失败:', e.message); }
 
   try { await ds.waitReady(); console.log(`[init] 📡 数据源: ${ds.getSource().label} (${ds.getSource().name})`); } catch(e) { console.log('[init] 数据源初始化失败:', e.message); }
@@ -1906,6 +2238,7 @@ app.listen(PORT, '0.0.0.0', async () => {
       console.log(`[init] 行情更新完成: ${quotes.length} 支`);
 
       // 只在评分数据完全缺失时做快速评分（不拉财务，不算拥挤度）
+      if (legacyScoringDisabled) return;
       const scoredRow = await dbGet('SELECT COUNT(DISTINCT code) as c FROM stock_score');
       if (scoredRow.c === 0) {
         console.log('[init] 无评分数据，快速评分中...');

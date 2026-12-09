@@ -51,13 +51,17 @@ function MiniBar({ label, score, color }) {
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const navigate = useNavigate();
   const isMobile = useIsMobile();
 
   const load = async () => {
     setLoading(true);
-    try { setData(await getOverview()); } finally { setLoading(false); }
+    setError(null);
+    try { setData(await getOverview()); }
+    catch (e) { setError(e.response?.data?.error || '市场数据暂不可用，请稍后重试。'); }
+    finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
 
@@ -69,6 +73,7 @@ export default function Dashboard() {
   };
 
   if (loading) return <div style={{ textAlign: 'center', padding: 120 }}><Spin size="large" /></div>;
+  if (error) return <Alert showIcon type="warning" message={error} action={<Button onClick={load}>重试</Button>} />;
   if (!data) return null;
 
   const t = data.temperature;

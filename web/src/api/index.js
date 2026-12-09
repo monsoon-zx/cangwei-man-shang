@@ -17,11 +17,10 @@ export const deleteHolding = (code) => api.delete(`/portfolio/${code}`).then(r =
 export const getSettings = () => api.get('/settings').then(r => r.data);
 export const saveSettings = (data) => api.post('/settings', data).then(r => r.data);
 
-// 资讯
-export const getNews = (params) => api.get('/news', { params }).then(r => r.data);
-
-// 数据源
-export const getDataSource = () => api.get('/datasource').then(r => r.data);
-export const setDataSource = (source) => api.post('/datasource', { source }).then(r => r.data);
+export const getPaper = (market) => api.get(`/paper/${market}`).then(r => r.data);
+export const getJobs = () => api.get('/jobs').then(r => r.data);
+export const runJob = (name, secret) => api.post(`/jobs/${name}/run`, null, {
+  headers: { Authorization: `Bearer ${secret}` },
+}).then(r => r.data);
 
 export default api;
