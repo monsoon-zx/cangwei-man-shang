@@ -1732,13 +1732,57 @@ async function readPaperLedger(dir, includeReport = false) {
   return { state, trades: parsePaperCsv(trades), report };
 }
 
+// A 股模拟盘账本：和加密简报同一套思路——本机跑完把账本推到 brief 分支，
+// 这里优先读远端（不用重新部署就能天天更新），拉不到再退回仓库内置快照。
+// 内置快照的价值在于「Render 拿不到远端时页面不空」，而不是当主数据源。
+const publicAshareBase = process.env.PAPER_ASHARE_URL
+  || 'https://raw.githubusercontent.com/monsoon-zx/cangwei-man-shang/brief/ashare';
+const ASHARE_REMOTE_CACHE_MS = 60 * 1000;
+let ashareRemoteCache = { at: 0, ledger: null };
+
+async function readRemoteText(url) {
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(8000),
+      headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'cangwei-man-shang' },
+    });
+    if (!response.ok) return null;
+    return (await response.text()).replace(/^\uFEFF/, '');
+  } catch {
+    return null;
+  }
+}
+
+async function loadRemoteAshareLedger() {
+  const now = Date.now();
+  if (ashareRemoteCache.ledger && now - ashareRemoteCache.at < ASHARE_REMOTE_CACHE_MS) {
+    return ashareRemoteCache.ledger;
+  }
+  const [stateText, tradesText, reportText] = await Promise.all([
+    readRemoteText(`${publicAshareBase}/state.json`),
+    readRemoteText(`${publicAshareBase}/trades.csv`),
+    readRemoteText(`${publicAshareBase}/report.md`),
+  ]);
+  if (!stateText) return ashareRemoteCache.ledger;   // 拉不到沿用上次成功的结果
+  let state;
+  try {
+    state = JSON.parse(stateText);
+  } catch {
+    return ashareRemoteCache.ledger;
+  }
+  const ledger = { state, trades: parsePaperCsv(tradesText), report: reportText };
+  ashareRemoteCache = { at: now, ledger };
+  return ledger;
+}
+
 function drawdownPercent(equity, peak) {
   return equity !== null && peak > 0 ? Math.max(0, (1 - equity / peak) * 100) : null;
 }
 
 app.get('/api/paper/ashare', async (req, res) => {
   const dir = process.env.PAPER_ASHARE_DIR || path.join(paperRoot, 'paper_ashare');
-  const { state, trades, report } = await readPaperLedger(dir, true);
+  const remote = await loadRemoteAshareLedger();
+  const { state, trades, report } = remote || await readPaperLedger(dir, true);
   const curve = paperCurve(state?.equity_curve);
   const equity = curve.at(-1)?.value ?? null;
   const peak = curve.reduce((max, point) => Math.max(max, point.value), paperNumber(state?.initial_capital) ?? 0);
@@ -1750,7 +1794,7 @@ app.get('/api/paper/ashare', async (req, res) => {
   const recentTrades = paperTrades(trades?.length ? trades : state?.trades ?? trades);
   const available = equity !== null || positions !== null || recentTrades !== null || Boolean(report);
   res.json({
-    available, source: 'ashare-ledger', asOf: curve.at(-1)?.date ?? paperText(state?.last_exec_date),
+    available, source: remote ? 'ashare-ledger-remote' : 'ashare-ledger', asOf: curve.at(-1)?.date ?? paperText(state?.last_exec_date),
     equity, currency: 'CNY', drawdownPct: drawdownPercent(equity, peak), curve, curveLabel: '模拟权益（CNY）',
     positions, trades: recentTrades, report: report?.slice(0, 60000) ?? null,
     notice: available ? null : '暂无 A 股模拟盘产物。请检查 PAPER_ASHARE_DIR。',
