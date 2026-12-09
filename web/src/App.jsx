@@ -16,6 +16,7 @@ import {
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { AuthProvider, UserBadge, useAuth } from './auth';
 import { useIsMobile } from './utils/useIsMobile';
+import { getOpsStatus } from './api';
 import Dashboard from './pages/Dashboard';
 import Signals from './pages/Signals';
 import StockDetail from './pages/StockDetail';
@@ -107,7 +108,7 @@ function SidebarContent({ collapsed, onCollapse, onNavigate, currentPath, menuIt
           onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
         >
           {!collapsed && (
-            <span className="num-mono" style={{ color: '#AEAEB2', letterSpacing: '0.05em' }}>v1.5.1</span>
+            <span className="num-mono" style={{ color: '#AEAEB2', letterSpacing: '0.05em' }}>v1.6.0</span>
           )}
           {collapsed
             ? <MenuUnfoldOutlined style={{ fontSize: 14 }} />
@@ -138,6 +139,38 @@ function RequireAdmin({ children }) {
   return children;
 }
 
+// 侧边栏「任务中心」的状态灯：让定时任务是否正常一眼可见，不用点进页面。
+// 只做粗粒度判断（正常/需留意/异常/上报过期），细节在任务中心页里看。
+// 5 分钟拉一次即可——状态本身由本机每 20 分钟上报，且 CDN 还有 5 分钟缓存。
+const OPS_BADGE = { ok: 'success', warn: 'warning', error: 'error', idle: 'default', pending: 'default' };
+
+function useOpsHealth() {
+  const [health, setHealth] = useState(null);
+  useEffect(() => {
+    let active = true;
+    let timer;
+    const load = async () => {
+      try {
+        const d = await getOpsStatus();
+        if (!active) return;
+        if (d.available === false) { setHealth({ overall: 'idle' }); }
+        else {
+          const ageMin = Math.round((Date.now() - new Date(d.generated_at).getTime()) / 60000);
+          // 本机每 20 分钟上报，45 分钟还没新数据说明本机没在跑（关机/休眠/launchd 掉了）
+          const stale = !Number.isFinite(ageMin) || ageMin > 45;
+          setHealth({ overall: stale || d.stale ? 'error' : (d.overall || 'idle'), ageMin, stale });
+        }
+      } catch {
+        if (active) setHealth({ overall: 'error', stale: true });
+      }
+      if (active) timer = setTimeout(load, 5 * 60 * 1000);
+    };
+    void load();
+    return () => { active = false; clearTimeout(timer); };
+  }, []);
+  return health;
+}
+
 function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -151,6 +184,8 @@ function AppShell() {
     if (isMobile) setCollapsed(false);
   }, [isMobile]);
 
+  const ops = useOpsHealth();
+
   const allMenuItems = [
     { key: '/', icon: <DashboardOutlined />, label: '市场总览' },
     { key: '/signals', icon: <ThunderboltOutlined />, label: '价值信号' },
@@ -158,15 +193,29 @@ function AppShell() {
     { key: '/paper', icon: <LineChartOutlined />, label: '模拟盘' },
     { key: '/options', icon: <FundProjectionScreenOutlined />, label: '期权策略' },
     { key: '/holdings', icon: <StarOutlined />, label: '自选持仓' },
-    { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
+    {
+      key: '/jobs',
+      icon: <ScheduleOutlined />,
+      // label 用了 JSX（带状态灯），所以另外给 title 供页头标题使用
+      title: '任务中心',
+      label: (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          任务中心
+          {ops?.overall && <Badge status={OPS_BADGE[ops.overall] || 'default'} />}
+        </span>
+      ),
+    },
     { key: '/settings', icon: <ControlOutlined />, label: '策略配置', adminOnly: true },
   ];
 
   const menuItems = allMenuItems.filter(item => !item.adminOnly || user?.role === 'admin');
 
-  const getPageTitle = () => allMenuItems.find(item => item.key === location.pathname)?.label
-    || (location.pathname.startsWith('/stock/') ? '个股详情' : '')
-    || (location.pathname.startsWith('/paper') ? '模拟盘' : '');
+  const getPageTitle = () => {
+    const item = allMenuItems.find(i => i.key === location.pathname);
+    return item?.title || item?.label
+      || (location.pathname.startsWith('/stock/') ? '个股详情' : '')
+      || (location.pathname.startsWith('/paper') ? '模拟盘' : '');
+  };
 
   const currentTime = new Date();
 

@@ -1946,6 +1946,35 @@ async function executeJob({ group, steps, state }, trigger) {
   }
 }
 
+// ========== 本机定时任务运行状态 ==========
+// 实际执行已全部迁到本机 launchd（Render 免费实例会休眠，node-cron 不可靠）。
+// 本机 scripts/cron/status_report.py 每 20 分钟把状态推到 GitHub 的 brief 分支，
+// 这里是只读代理：brief 是纯数据分支，推它不触发 Render 部署，所以能高频刷新。
+const OPS_STATUS_URL = process.env.OPS_STATUS_URL
+  || 'https://raw.githubusercontent.com/monsoon-zx/cangwei-man-shang/brief/ops/status.json';
+const OPS_CACHE_MS = 60 * 1000;
+let opsCache = { at: 0, payload: null };
+
+app.get('/api/ops/status', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const now = Date.now();
+  if (opsCache.payload && now - opsCache.at < OPS_CACHE_MS) return res.json(opsCache.payload);
+  try {
+    const response = await fetch(OPS_STATUS_URL, {
+      signal: AbortSignal.timeout(12000),
+      headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'cangwei-man-shang' },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json();
+    opsCache = { at: now, payload };
+    return res.json(payload);
+  } catch (e) {
+    // 拉不到就退回上一次成功的快照并标记 stale，页面不会白屏
+    if (opsCache.payload) return res.json({ ...opsCache.payload, stale: true, fetch_error: e.message });
+    return res.status(503).json({ available: false, fetch_error: e.message });
+  }
+});
+
 app.get('/api/jobs', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({

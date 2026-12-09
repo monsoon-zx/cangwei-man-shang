@@ -19,6 +19,7 @@ export const saveSettings = (data) => api.post('/settings', data).then(r => r.da
 
 export const getPaper = (market) => api.get(`/paper/${market}`).then(r => r.data);
 export const getJobs = () => api.get('/jobs').then(r => r.data);
+export const getOpsStatus = () => api.get('/ops/status').then(r => r.data);
 export const runJob = (name, secret) => api.post(`/jobs/${name}/run`, null, {
   headers: { Authorization: `Bearer ${secret}` },
 }).then(r => r.data);
