@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-09T20:09:03+08:00",
- "generated_at_text": "2026-12-09 20:09",
+ "generated_at": "2026-12-09T20:29:09+08:00",
+ "generated_at_text": "2026-12-09 20:29",
  "host": "MacBook (launchd)",
  "overall": "ok",
- "summary": "3/4 个任务今日已正常完成",
+ "summary": "4/4 个任务今日已正常完成",
  "tasks": [
   {
    "id": "ashare-daily",
@@ -12,23 +12,23 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-10 20:00",
-   "next_in_min": 1430,
-   "state": "running",
-   "note": "运行中或中断",
+   "next_in_min": 1410,
+   "state": "ok",
+   "note": "全部步骤成功",
    "last_run": {
-    "state": "running",
-    "note": "运行中或中断",
+    "state": "ok",
+    "note": "全部步骤成功",
     "start": "2026-12-09 20:00:00",
-    "end": null,
-    "duration_s": null,
+    "end": "2026-12-09 20:12:28",
+    "duration_s": 748,
     "runs_today": 2,
     "log_tail": [
-     "  批次 21: 写入 50",
-     "  批次 22: 写入 50",
-     "  批次 23: 写入 50",
-     "  批次 24: 写入 50",
-     "  批次 25: 写入 50",
-     "  批次 26: 写入 50"
+     "[2026-12-09 20:12:27] 步骤2 退出码=0",
+     "[2026-12-09 20:12:27] 步骤3/3 重点赛道日报（daily_report.py）",
+     "✅ 报告已生成: /Users/mlamp/Workbuddy/2026-08-24-16-17-11/data/reports/watch_2026-12-09.md",
+     "   赛道数: 8 | 成分股: 387 只",
+     "⚠️ 以下手动指定股票不在v5池(未纳入): 存储:恒烁股份, 光模块:博创科技, 光模块:铭普光磁, 液冷:川润股份, 液冷:依米康, 液冷:佳力图",
+     "[2026-12-09 20:12:28] 步骤3 退出码=0"
     ]
    },
    "outputs": [
@@ -40,9 +40,9 @@
     },
     {
      "label": "线上评分上传",
-     "value": "已跳过",
-     "as_of": null,
-     "ok": false
+     "value": "1800 条",
+     "as_of": "2026-12-09",
+     "ok": true
     },
     {
      "label": "重点赛道日报",
@@ -59,7 +59,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-09 20:45",
-   "next_in_min": 35,
+   "next_in_min": 15,
    "state": "ok",
    "note": "全部步骤成功",
    "last_run": {
@@ -106,9 +106,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-10 00:05",
-   "next_in_min": 235,
+   "next_in_min": 215,
    "state": "ok",
-   "note": "0.1 小时前推进过",
+   "note": "0.4 小时前推进过",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
@@ -147,7 +147,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-09 22:00",
-   "next_in_min": 110,
+   "next_in_min": 90,
    "state": "ok",
    "note": "全部步骤成功",
    "last_run": {
