@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-10T03:51:18+08:00",
- "generated_at_text": "2026-12-10 03:51",
+ "generated_at": "2026-12-10T04:11:24+08:00",
+ "generated_at_text": "2026-12-10 04:11",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-10 20:00",
-   "next_in_min": 968,
+   "next_in_min": 948,
    "state": "pending",
    "note": "今日计划时间未到",
    "last_run": null,
@@ -44,7 +44,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-10 20:45",
-   "next_in_min": 1013,
+   "next_in_min": 993,
    "state": "pending",
    "note": "今日计划时间未到",
    "last_run": null,
@@ -75,37 +75,37 @@
    "desc": "引擎推 K 线 → 下单清单 → 推脱敏简报",
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
-   "next_run": "2026-12-10 04:05",
-   "next_in_min": 13,
+   "next_run": "2026-12-10 08:05",
+   "next_in_min": 233,
    "state": "ok",
-   "note": "3.8 小时前推进过",
+   "note": "0.1 小时前推进过",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
-    "start": "2026-12-10 00:05:00",
-    "end": "2026-12-10 00:05:18",
-    "duration_s": 18,
-    "runs_today": 1,
+    "start": "2026-12-10 04:05:00",
+    "end": "2026-12-10 04:05:20",
+    "duration_s": 20,
+    "runs_today": 2,
     "log_tail": [
-     "equity=1037378.3784 positions=0 closed=990 last_bar=2026-12-09 12:00:00",
-     "[2026-12-10 00:05:10] 步骤1 退出码=0",
-     "[2026-12-10 00:05:10] run_log 末行: {\"run_at\": \"2026-12-10T00:05:10\", \"run_count\": 333, \"mode\": \"normal\", \"last_bar\": \"2026-12-09 12:00:00\", \"from_bar\": \"2026-12-09 12:00:00\", \"bars_processed\": 1, \"miss",
-     "[2026-12-10 00:05:10] 步骤2/2 发布脱敏简报（publish_crypto_brief.py --quiet）",
-     "✅ 已推送 brief 分支：brief: 净值指数 129.19 / 回撤 -2.49% @ 2026-12-09 12:00:00 UTC",
-     "[2026-12-10 00:05:18] 步骤2 退出码=0"
+     "equity=1037378.3784 positions=0 closed=990 last_bar=2026-12-09 16:00:00",
+     "[2026-12-10 04:05:11] 步骤1 退出码=0",
+     "[2026-12-10 04:05:11] run_log 末行: {\"run_at\": \"2026-12-10T04:05:10\", \"run_count\": 334, \"mode\": \"normal\", \"last_bar\": \"2026-12-09 16:00:00\", \"from_bar\": \"2026-12-09 16:00:00\", \"bars_processed\": 1, \"miss",
+     "[2026-12-10 04:05:11] 步骤2/2 发布脱敏简报（publish_crypto_brief.py --quiet）",
+     "✅ 已推送 brief 分支：brief: 净值指数 129.19 / 回撤 -2.49% @ 2026-12-09 16:00:00 UTC",
+     "[2026-12-10 04:05:20] 步骤2 退出码=0"
     ]
    },
    "outputs": [
     {
      "label": "策略权益",
      "value": "1,037,378 U · 0 仓",
-     "as_of": "2026-12-09 12:00:00",
+     "as_of": "2026-12-09 16:00:00",
      "ok": true
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2026-12-09 12:00:00 · 第 333 轮",
-     "as_of": "2026-12-09 12:00:00",
+     "value": "末根 2026-12-09 16:00:00 · 第 334 轮",
+     "as_of": "2026-12-09 16:00:00",
      "ok": true
     }
    ]
@@ -117,7 +117,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-10 22:00",
-   "next_in_min": 1088,
+   "next_in_min": 1068,
    "state": "pending",
    "note": "今日 22:00 才运行",
    "last_run": null,
@@ -125,12 +125,12 @@
     {
      "label": "脱敏简报（线上可取）",
      "value": "净值指数 129.19 · 回撤 -2.49%",
-     "as_of": "2026-12-10T00:05:13",
+     "as_of": "2026-12-10T04:05:14",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2026-12-09 12:00:00",
+     "value": "2026-12-09 16:00:00",
      "as_of": null,
      "ok": true
     }
