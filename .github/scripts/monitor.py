@@ -84,7 +84,11 @@ AUTOSYNC_START = "15:35"     # 北京。**不能再早**：实测东财当日日
                              # 白跑一轮还留下「全库 MAX 新鲜、个股全落后」的假绿。15:00 收盘够等了。
 AUTOSYNC_END = "22:00"       # 超过此点不补当天，避免把隔夜数据算错
 AUTOSYNC_BUDGET_MIN = 30     # 单轮总时长预算（Actions job 默认 360 分钟，留足余量）
-AUTOSYNC_DISABLE = os.environ.get("AUTOSYNC_DISABLE") == "1"
+# 站点自抓 K 线已停用（v1.12.2 起 KLINE_SYNC_LEGACY 默认关闭）：/api/sync/step 的 kline /
+# indicators 会直接返回 skipped，自愈再驱动也只能空转掉 30 分钟预算，还白烧上游配额。
+# 于是默认停用自愈，与站点开关保持一致；要恢复站点自抓，需同时设 Render 的 KLINE_SYNC_LEGACY=1
+# 和这里的 AUTOSYNC_DISABLE=0。健康巡检与告警不受影响。
+AUTOSYNC_DISABLE = os.environ.get("AUTOSYNC_DISABLE", "1") != "0"
 
 # 非紧急补数的重试时段（北京）。「非紧急」= 只差 1 天 / 只是覆盖不足。
 # 为什么必须限次：东财对同一出口 IP 有速率限制，实测 30 分钟内连跑两轮完整同步后
