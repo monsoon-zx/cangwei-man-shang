@@ -1,5 +1,36 @@
 # Changelog
 
+## v1.12.2 (2026-12-10)
+
+### 🔁 K 线同步定案：站点自抓停用，改由本机直传
+
+站点自抓三条硬伤，决定彻底停用：① codes 硬取自 `stock_pool`（约 200 只），覆盖不了 600 只选股池；
+② 靠 node-cron，Render 免费实例休眠即停（同批 cron 的 `crowding_latest` 停在 2026-08-28 是铁证）；
+③ 写 `daily_kline` 用 `INSERT OR REPLACE`，方言层改写成无条件全列覆盖，会把直传补好的
+volume/amount/turnover 抹成 NULL —— 两条链路并存时直传成果会被随时抹掉。
+
+**变更**
+
+- 新增 `KLINE_SYNC_LEGACY` 开关，**默认关闭**。四处 K 线抓取与全库指标重算全部跳过：
+  `/api/sync`、`/api/sync/step`（kline / indicators 两个 step）、`runStepKline()`、cron 自动同步。
+  行情（`stock_info` / `valuation`）与拥挤度照常跑。排障要临时恢复自抓：设 `KLINE_SYNC_LEGACY=1`。
+- `/api/sync/step` 的 `kline` / `indicators` 返回 `skipped:true` + reason，不再驱动抓取。
+- **直传端点指标改增量回写**：仍按全历史计算保证精度，但只 upsert 本次上传日期及之后的行。
+  原实现每批都把每只股票 250~1300 行指标整段重写（600 只 × 250 行 ≈ 17.8 万次 DB 往返，
+  而 `dbBatch` 是逐条 await、没有 pipeline），日更会被从秒级拖到分钟级。
+  代价：单日补推不会顺带修复更早日期的指标缺口，缺口靠带 `--bars` 的全量推覆盖。
+
+**本地实测（SQLite）**
+
+| 用例 | 结果 |
+|---|---|
+| 无 `x-admin-secret` | 401 |
+| `step=kline` / `step=indicators` | 均返回 `skipped:true` |
+| `/api/sync` incremental | `quotes:200 / klines:0`，行情照常更新，日志打出「站点自抓 K 线已停用」 |
+| 指标增量 | 首次 250 根/只写 492 行；模拟日更（2 根/只）只写 4 行，省 98% |
+| 指标正确性 | 000001 末根 `ma5=11.45`，手算 `11.446` |
+| 图表链路 | `/api/stocks/000001` 返回 250 根，`ma20` 从第 20 根起有值 |
+
 ## v1.12.1 (2026-12-10)
 
 ### 🔧 K 线直传两处致命缺陷修复（部署前拦截）

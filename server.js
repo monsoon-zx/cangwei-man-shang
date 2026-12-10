@@ -39,6 +39,14 @@ const legacyScoringDisabled = process.env.DISABLE_LEGACY_SCORING === 'true';
 
 const app = express();
 app.use(cors());
+// 站点自抓 K 线默认停用（2026-12-10 起改由本机管线直传 POST /api/klines/upload）。
+// 三个原因：① codes 硬取自 stock_pool（约 200 只），覆盖不了 600 只选股池；
+// ② 靠 node-cron，Render 免费实例休眠即停（同批 cron 的 crowding_latest 停在 2026-08-28 是铁证）；
+// ③ 它写 daily_kline 用 INSERT OR REPLACE，方言层会改写成无条件全列覆盖，
+//    把直传补好的 volume/amount/turnover 抹成 NULL，两条链路并存时直传成果会被随时抹掉。
+// 排障需要临时恢复自抓：设 KLINE_SYNC_LEGACY=1。
+const KLINE_SYNC_LEGACY = process.env.KLINE_SYNC_LEGACY === '1';
+
 // K 线直传的请求体可达数百 KB（250 根 × 8 只实测 370 KiB），默认 100 KiB 会直接 413。
 // 只给这一个路由放宽，并把鉴权提到解析之前：未配密钥直接拒绝，不让未鉴权的大请求进解析器。
 const parseDefaultJson = express.json();
@@ -243,9 +251,9 @@ app.post('/api/sync', async (req, res) => {
       const klineHistoryDays = syncMode === 'full' ? 730 : 60;
       const klineStart = dayjs().subtract(klineHistoryDays,'day').format('YYYYMMDD');
       const klineEnd = dayjs().format('YYYYMMDD');
-      emitProgress('kline', `更新K线数据（${syncMode === 'full' ? '全量2年' : '近60天增量'}）...`, 18);
+      emitProgress('kline', KLINE_SYNC_LEGACY ? `更新K线数据（${syncMode === 'full' ? '全量2年' : '近60天增量'}）...` : '站点自抓 K 线已停用，K 线由本机直传写入', 18);
       let klineCount = 0;
-      for (let i = 0; i < codes.length; i++) {
+      for (let i = 0; KLINE_SYNC_LEGACY && i < codes.length; i++) {
         const code = codes[i];
         try {
           let klines = await emKline.getDailyKline(code, klineStart, klineEnd);
@@ -278,7 +286,7 @@ app.post('/api/sync', async (req, res) => {
       }
       emitProgress('kline', `K线更新完成：${klineCount} 条${klineErrors > 0 ? `（${klineErrors}个失败）` : ''}`, syncMode === 'full' ? 63 : 53);
 
-      if (syncMode === 'full') {
+      if (syncMode === 'full' && KLINE_SYNC_LEGACY) {
         const indStartPct = 65;
         emitProgress('indicator', '计算技术指标（MA/MACD/RSI/KDJ/BOLL）...', indStartPct);
         const allCodeRows = await dbAll('SELECT DISTINCT code FROM daily_kline');
@@ -375,6 +383,9 @@ app.post('/api/sync/step', async (req, res) => {
     let result = {};
 
     if (step === 'kline') {
+      if (!KLINE_SYNC_LEGACY) {
+        return res.json({ step: 'kline', processed: 0, klineCount: 0, errors: 0, progress: 'skipped', progressPct: 100, done: true, skipped: true, reason: '站点自抓 K 线已停用，K 线由本机直传写入' });
+      }
       // === K线分批同步 ===
       // 如果是第一次调用或codes为空，初始化
       if (stepSyncState.kline.codes.length === 0 || stepSyncState.kline.done) {
@@ -554,6 +565,9 @@ app.post('/api/sync/step', async (req, res) => {
         timeElapsed: Date.now() - startTime,
       };
     } else if (step === 'indicators') {
+      if (!KLINE_SYNC_LEGACY) {
+        return res.json({ step: 'indicators', processed: 0, done: true, skipped: true, reason: '技术指标由直传端点按增量重算，站点不再全库重算' });
+      }
       // === 技术指标分批计算 ===
       if (stepSyncState.indicators.codes.length === 0 || stepSyncState.indicators.done) {
         const allCodeRows = await dbAll('SELECT DISTINCT code FROM daily_kline');
@@ -949,6 +963,7 @@ async function getSyncStatus() {
 
 // 辅助函数：执行一批K线同步
 async function runStepKline(startTime, batchSize, full) {
+  if (!KLINE_SYNC_LEGACY) return { done: true, processed: 0, klineCount: 0, skipped: true };
   if (stepSyncState.kline.codes.length === 0 || stepSyncState.kline.done) {
     let codes = await stockPool.getPoolCodes();
     if (codes.length === 0) {
@@ -1529,13 +1544,21 @@ app.post('/api/klines/upload', async (req, res) => {
 
     const codes = [...new Set(clean.map(a => a[0]))];
     let indCodes = 0, indRows = 0;
+    // 指标仍按全历史算（保证精度），但只回写本次上传涉及的日期及之后的行。
+    // 原实现每次都把每只股票的全部指标行重写一遍：600 只 × 250 行 ≈ 17.8 万次 DB 往返
+    // （dbBatch 是逐条 await，没有 pipeline），日更会被从秒级拖到分钟级。
+    // 代价：单日补推不会顺带修复更早日期的指标缺口，缺口靠带 --bars 的全量推覆盖。
+    let indFrom = clean[0][1];
+    for (const a of clean) if (a[1] < indFrom) indFrom = a[1];
+    const indDateKey = d => String(d).replace(/-/g, '').slice(0, 8);
     if (req.body?.recompute !== false) {
       for (const code of codes) {
         const ks = await dbAll('SELECT trade_date,close,high,low,volume FROM daily_kline WHERE code = ? ORDER BY trade_date ASC', [code]);
         if (ks.length < 25) continue;
         // 直传允许 OHLC 缺值（缺就不覆盖线上旧值），但指标要用高低价，缺时按收盘价兜底
         const indicatorBars = ks.map(k => ({ ...k, high: k.high ?? k.close, low: k.low ?? k.close }));
-        const inds = calcAllIndicators(indicatorBars).filter(r => r.ma5 !== null);
+        const inds = calcAllIndicators(indicatorBars)
+          .filter(r => r.ma5 !== null && indDateKey(r.trade_date) >= indFrom);
         for (let j = 0; j < inds.length; j += 200) {
           const chunk = inds.slice(j, j + 200);
           await dbBatch(chunk.map(r => ({
@@ -2210,7 +2233,8 @@ async function runAutoSync(mode = 'incremental') {
     const klineStart = dayjs().subtract(klineHistoryDays,'day').format('YYYYMMDD');
     const klineEnd = dayjs().format('YYYYMMDD');
     let klineCount = 0;
-    for (let i = 0; i < codes.length; i++) {
+    if (!KLINE_SYNC_LEGACY) console.log('[cron] 站点自抓 K 线已停用，K 线由本机直传写入');
+    for (let i = 0; KLINE_SYNC_LEGACY && i < codes.length; i++) {
       try {
         let klines = await emKline.getDailyKline(codes[i], klineStart, klineEnd);
         // 东方财富失败则回退到腾讯+计算换手率
