@@ -1,14 +1,71 @@
 {
- "version": "1.0",
- "initial_capital": 1000000.0,
- "cash": 1000000.0,
- "positions": {},
- "last_signal_date": "2026-12-09",
- "last_exec_date": null,
- "pending": null,
- "equity_curve": [],
- "benchmarks": [],
- "trades": [],
- "run_count": 0,
- "signals_processed": 0
+  "version": "1.0",
+  "initial_capital": 1000000.0,
+  "cash": 1000000.0,
+  "positions": {},
+  "last_signal_date": null,
+  "last_exec_date": null,
+  "pending": {
+    "signal_date": "2026-12-10",
+    "items": [
+      {
+        "code": "301308",
+        "name": "江波龙",
+        "track": "半导体/芯片",
+        "score": 88.24,
+        "rating": "Buy",
+        "weight_pct": 12.0
+      },
+      {
+        "code": "002635",
+        "name": "安洁科技",
+        "track": "消费电子",
+        "score": 84.79,
+        "rating": "Buy",
+        "weight_pct": 12.0
+      },
+      {
+        "code": "002841",
+        "name": "视源股份",
+        "track": "消费电子",
+        "score": 83.75,
+        "rating": "Buy",
+        "weight_pct": 12.0
+      },
+      {
+        "code": "002194",
+        "name": "武汉凡谷",
+        "track": "光模块",
+        "score": 72.39,
+        "rating": "Watch",
+        "weight_pct": 12.0
+      },
+      {
+        "code": "002396",
+        "name": "星网锐捷",
+        "track": "光模块",
+        "score": 66.46,
+        "rating": "Watch",
+        "weight_pct": 12.0
+      }
+    ]
+  },
+  "equity_curve": [
+    {
+      "date": "2026-12-10",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "position_value": 0.0,
+      "n_positions": 0,
+      "turnover_pct": 0.0,
+      "cost": 0.0,
+      "ret_pct": 0.0
+    }
+  ],
+  "benchmarks": [],
+  "trades": [],
+  "run_count": 2,
+  "signals_processed": 0,
+  "pool_built_date": "2026-12-09",
+  "first_signal_date": "2026-12-10"
 }

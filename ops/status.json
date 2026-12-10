@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-10T18:28:14+08:00",
- "generated_at_text": "2026-12-10 18:28",
+ "generated_at": "2026-12-10T18:37:12+08:00",
+ "generated_at_text": "2026-12-10 18:37",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -12,16 +12,16 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-10 20:00",
-   "next_in_min": 91,
+   "next_in_min": 82,
    "state": "pending",
    "note": "今日计划时间未到",
    "last_run": null,
    "outputs": [
     {
      "label": "今日打分快照",
-     "value": "未生成",
-     "as_of": null,
-     "ok": false
+     "value": "600 只",
+     "as_of": "2026-12-10",
+     "ok": true
     },
     {
      "label": "线上评分上传",
@@ -50,11 +50,23 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-10 20:45",
-   "next_in_min": 136,
+   "next_in_min": 127,
    "state": "pending",
    "note": "今日计划时间未到",
    "last_run": null,
    "outputs": [
+    {
+     "label": "模拟盘净值",
+     "value": "¥1,000,000（+0.00%）",
+     "as_of": null,
+     "ok": false
+    },
+    {
+     "label": "持仓 / 成交",
+     "value": "0 只 · 本轮 0 笔",
+     "as_of": null,
+     "ok": true
+    },
     {
      "label": "账本自检",
      "value": "—",
@@ -70,9 +82,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-10 20:05",
-   "next_in_min": 96,
+   "next_in_min": 87,
    "state": "ok",
-   "note": "2.4 小时前推进过",
+   "note": "2.5 小时前推进过",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
@@ -111,7 +123,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-10 22:00",
-   "next_in_min": 211,
+   "next_in_min": 202,
    "state": "pending",
    "note": "今日 22:00 才运行",
    "last_run": null,
