@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
- "generated_at": "2026-12-10T08:05:19+08:00",
- "as_of_bar_utc": "2026-12-09 20:00:00",
+ "generated_at": "2026-12-10T12:05:16+08:00",
+ "as_of_bar_utc": "2026-12-10 00:00:00",
  "data_lag_bars": 0,
  "strategy": {
   "name": "加密趋势策略 v3.4",
@@ -127,7 +127,7 @@
    "stop_dist_pct": 4.8,
    "lev_nominal": 20.9,
    "lev_suggested": 10,
-   "r_now": -0.22,
+   "r_now": 0.42,
    "opened_at": "2026-12-09 20:00:00",
    "segment": "live"
   },
@@ -141,7 +141,7 @@
    "stop_dist_pct": 4.84,
    "lev_nominal": 20.7,
    "lev_suggested": 10,
-   "r_now": -0.24,
+   "r_now": 0.17,
    "opened_at": "2026-12-09 20:00:00",
    "segment": "live"
   }
@@ -286,11 +286,11 @@
   {
    "coin": "ETH",
    "pair": "ETHUSDT",
-   "close": 1510.15,
-   "gap_ema200_pct": -13.43,
-   "atr_pct": 3.17,
-   "atr_rank": 0.951,
-   "er_rank": 0.813,
+   "close": 1481.08,
+   "gap_ema200_pct": -14.97,
+   "atr_pct": 3.21,
+   "atr_rank": 0.954,
+   "er_rank": 0.545,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -301,11 +301,11 @@
   {
    "coin": "BTC",
    "pair": "BTCUSDT",
-   "close": 50433.05,
-   "gap_ema200_pct": -16.05,
-   "atr_pct": 3.14,
-   "atr_rank": 0.978,
-   "er_rank": 0.925,
+   "close": 48896.06,
+   "gap_ema200_pct": -18.46,
+   "atr_pct": 3.26,
+   "atr_rank": 0.979,
+   "er_rank": 0.765,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -316,26 +316,26 @@
   {
    "coin": "SOL",
    "pair": "SOLUSDT",
-   "close": 62.36,
-   "gap_ema200_pct": -14.74,
-   "atr_pct": 3.06,
-   "atr_rank": 0.92,
-   "er_rank": 0.736,
+   "close": 60.82,
+   "gap_ema200_pct": -16.71,
+   "atr_pct": 3.17,
+   "atr_rank": 0.936,
+   "er_rank": 0.258,
    "dir": "bear",
    "vol": "H",
-   "trend": "T",
-   "gate_pass": true,
+   "trend": "C",
+   "gate_pass": false,
    "can_long": false,
-   "can_short": true
+   "can_short": false
   },
   {
    "coin": "ADA",
    "pair": "ADAUSDT",
-   "close": 0.1307,
-   "gap_ema200_pct": -14.19,
+   "close": 0.1296,
+   "gap_ema200_pct": -14.79,
    "atr_pct": 2.81,
-   "atr_rank": 0.784,
-   "er_rank": 0.774,
+   "atr_rank": 0.782,
+   "er_rank": 0.691,
    "dir": "bear",
    "vol": "H",
    "trend": "T",
@@ -360,11 +360,5 @@
   "closed": 971,
   "multiple": 103.738
  },
- "alerts": [
-  {
-   "level": "warning",
-   "code": "funding_stale",
-   "message": "资金费数据已 39 天未更新，近期交易按 0 费率计"
-  }
- ]
+ "alerts": []
 }
