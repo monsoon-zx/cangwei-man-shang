@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-10T20:29:27+08:00",
- "generated_at_text": "2026-12-10 20:29",
+ "generated_at": "2026-12-10T20:49:33+08:00",
+ "generated_at_text": "2026-12-10 20:49",
  "host": "MacBook (launchd)",
  "overall": "ok",
- "summary": "2/4 个任务今日已正常完成",
+ "summary": "3/4 个任务今日已正常完成",
  "tasks": [
   {
    "id": "ashare-daily",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-11 20:00",
-   "next_in_min": 1410,
+   "next_in_min": 1390,
    "state": "ok",
    "note": "全部步骤成功",
    "last_run": {
@@ -64,11 +64,26 @@
    "desc": "按今日快照调仓 → 账本自检",
    "installed": true,
    "schedule": "工作日 20:45",
-   "next_run": "2026-12-10 20:45",
-   "next_in_min": 15,
-   "state": "pending",
-   "note": "今日计划时间未到",
-   "last_run": null,
+   "next_run": "2026-12-11 20:45",
+   "next_in_min": 1435,
+   "state": "ok",
+   "note": "全部步骤成功",
+   "last_run": {
+    "state": "ok",
+    "note": "全部步骤成功",
+    "start": "2026-12-10 20:45:00",
+    "end": "2026-12-10 20:45:09",
+    "duration_s": 9,
+    "runs_today": 1,
+    "log_tail": [
+     "✅ 5. 现金全程非负  最低 1,000,000.00 元",
+     "✅ 6. 成交与持仓均为整手",
+     "✅ 7. 份额累积 = 当前持仓  0 只持仓一致",
+     "✅ 8. 账本内无伪造交易日",
+     "自检结果：8/8 项通过",
+     "[2026-12-10 20:45:09] 步骤2 退出码=0"
+    ]
+   },
    "outputs": [
     {
      "label": "模拟盘净值",
@@ -84,9 +99,9 @@
     },
     {
      "label": "账本自检",
-     "value": "—",
-     "as_of": null,
-     "ok": false
+     "value": "8/8 项通过",
+     "as_of": "2026-12-10",
+     "ok": true
     }
    ]
   },
@@ -97,9 +112,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-11 00:05",
-   "next_in_min": 215,
+   "next_in_min": 195,
    "state": "ok",
-   "note": "0.4 小时前推进过",
+   "note": "0.7 小时前推进过",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
@@ -138,7 +153,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-10 22:00",
-   "next_in_min": 90,
+   "next_in_min": 70,
    "state": "pending",
    "note": "今日 22:00 才运行",
    "last_run": null,
