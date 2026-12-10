@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.12.4 (2026-12-10)
+
+### ⚡ 直传写入改多行单语句，全池回补从小时级降到分钟级
+
+线上实测暴露：推 3 只 × 250 根耗时 **149 秒**（重推同批仍 149s，非冷启动）。根因是写入逐行发语句——
+`dbBatch` 内部对每条语句单独 `await`，Render→Supabase 单次往返约 100ms，1440 条语句 ≈ 144 秒。
+（排查中确认 `daily_kline` 主键 `(code, trade_date)` 已自带索引，不是缺索引。）
+
+- 日 K 与指标两处写入都改为「一条语句带 N 行」，行数上限按绑定变量数取：
+  Postgres 500 行/语句，SQLite 40 行/语句（SQLite 变量上限 999）
+- 指标改用原生 `ON CONFLICT (code, trade_date) DO UPDATE SET 全列 = EXCLUDED.列`，
+  语义等价于原来的 `INSERT OR REPLACE`，但不再依赖 db.js 方言层改写
+- 日 K 的 `COALESCE(EXCLUDED.x, daily_kline.x)` 语义原样保留：直传缺字段不覆盖线上旧值
+
+本地实测：120 根跨 3 条语句写入，行数/逐字段值/末根 ma5（含 toFixed(2) 舍入）/COALESCE 保留旧值/整批重推幂等 全对。
+
 ## v1.12.3 (2026-12-10)
 
 ### 🔑 管理员密钥改存数据库，不再依赖 Render 环境变量

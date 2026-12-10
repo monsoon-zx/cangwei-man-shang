@@ -1559,9 +1559,11 @@ app.post('/api/klines/upload', async (req, res) => {
     // 线上跑 Postgres，db.js 的方言层会把 INSERT OR REPLACE 改写成「每个非主键列无条件 = EXCLUDED」，
     // 直传缺的字段（volume/amount/turnover 等）就会把同步已写好的值抹成 NULL。
     // 原生 ON CONFLICT 不匹配那个改写，方言层只转 ? 占位符；本地 SQLite 同样支持。
-    const upsertDailyKline = `INSERT INTO daily_kline (code,trade_date,open,close,high,low,volume,amount,amplitude,pct_chg,chg,turnover)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT (code, trade_date) DO UPDATE SET
+    // 多行单语句写入：原实现每行一条语句（dbBatch 内逐条 await），
+    // 线上 Render→Supabase 单次往返约 100ms，3 只×250 根就会产生 1400+ 次往返 = 149 秒。
+    // 改成一条语句带 N 行后，整池回补从小时级降到分钟级，语义完全不变。
+    const KL_TUPLE = '(?,?,?,?,?,?,?,?,?,?,?,?)';
+    const KL_UPDATE = `ON CONFLICT (code, trade_date) DO UPDATE SET
         open      = COALESCE(EXCLUDED.open, daily_kline.open),
         close     = EXCLUDED.close,
         high      = COALESCE(EXCLUDED.high, daily_kline.high),
@@ -1572,8 +1574,14 @@ app.post('/api/klines/upload', async (req, res) => {
         pct_chg   = COALESCE(EXCLUDED.pct_chg, daily_kline.pct_chg),
         chg       = COALESCE(EXCLUDED.chg, daily_kline.chg),
         turnover  = COALESCE(EXCLUDED.turnover, daily_kline.turnover)`;
-    for (let j = 0; j < clean.length; j += 500) {
-      await dbBatch(clean.slice(j, j + 500).map(args => ({ sql: upsertDailyKline, args })));
+    // 每语句行数上限由绑定变量数决定：SQLite 默认 999 个，Postgres 65535 个
+    const klRowsPerStmt = usePostgres ? 500 : 40;      // 40×12=480 < 999
+    for (let j = 0; j < clean.length; j += klRowsPerStmt) {
+      const part = clean.slice(j, j + klRowsPerStmt);
+      await dbBatch([{
+        sql: `INSERT INTO daily_kline (code,trade_date,open,close,high,low,volume,amount,amplitude,pct_chg,chg,turnover) VALUES ${part.map(() => KL_TUPLE).join(',')} ${KL_UPDATE}`,
+        args: part.flat(),
+      }]);
     }
 
     const codes = [...new Set(clean.map(a => a[0]))];
@@ -1585,6 +1593,13 @@ app.post('/api/klines/upload', async (req, res) => {
     let indFrom = clean[0][1];
     for (const a of clean) if (a[1] < indFrom) indFrom = a[1];
     const indDateKey = d => String(d).replace(/-/g, '').slice(0, 8);
+    // 指标同样改多行单语句。用原生 ON CONFLICT 全列覆盖（等价于原来的 INSERT OR REPLACE，
+    // 但不必依赖 db.js 方言层对 OR REPLACE 的改写）。
+    const IND_COL_LIST = ['ma5','ma10','ma20','ma60','ma120','ma250','vol_ma5','vol_ma20','macd_dif','macd_dea','macd_bar','rsi6','rsi14','kdj_k','kdj_d','kdj_j','boll_upper','boll_mid','boll_lower'];
+    const IND_COLS = ['code','trade_date', ...IND_COL_LIST].join(',');
+    const IND_TUPLE = `(${new Array(IND_COL_LIST.length + 2).fill('?').join(',')})`;
+    const IND_UPDATE = IND_COL_LIST.map(c => `${c} = EXCLUDED.${c}`).join(', ');
+    const indRowsPerStmt = usePostgres ? 500 : 40;      // 40×21=840 < 999
     if (req.body?.recompute !== false) {
       for (const code of codes) {
         const ks = await dbAll('SELECT trade_date,close,high,low,volume FROM daily_kline WHERE code = ? ORDER BY trade_date ASC', [code]);
@@ -1593,12 +1608,12 @@ app.post('/api/klines/upload', async (req, res) => {
         const indicatorBars = ks.map(k => ({ ...k, high: k.high ?? k.close, low: k.low ?? k.close }));
         const inds = calcAllIndicators(indicatorBars)
           .filter(r => r.ma5 !== null && indDateKey(r.trade_date) >= indFrom);
-        for (let j = 0; j < inds.length; j += 200) {
-          const chunk = inds.slice(j, j + 200);
-          await dbBatch(chunk.map(r => ({
-            sql: `INSERT OR REPLACE INTO technical_indicators (code,trade_date,ma5,ma10,ma20,ma60,ma120,ma250,vol_ma5,vol_ma20,macd_dif,macd_dea,macd_bar,rsi6,rsi14,kdj_k,kdj_d,kdj_j,boll_upper,boll_mid,boll_lower) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-            args: [code, r.trade_date, r.ma5, r.ma10, r.ma20, r.ma60, r.ma120, r.ma250, r.vol_ma5, r.vol_ma20, r.macd_dif, r.macd_dea, r.macd_bar, r.rsi6, r.rsi14, r.kdj_k, r.kdj_d, r.kdj_j, r.boll_upper, r.boll_mid, r.boll_lower],
-          })));
+        for (let j = 0; j < inds.length; j += indRowsPerStmt) {
+          const chunk = inds.slice(j, j + indRowsPerStmt);
+          await dbBatch([{
+            sql: `INSERT INTO technical_indicators (${IND_COLS}) VALUES ${chunk.map(() => IND_TUPLE).join(',')} ON CONFLICT (code, trade_date) DO UPDATE SET ${IND_UPDATE}`,
+            args: chunk.flatMap(r => [code, r.trade_date, r.ma5, r.ma10, r.ma20, r.ma60, r.ma120, r.ma250, r.vol_ma5, r.vol_ma20, r.macd_dif, r.macd_dea, r.macd_bar, r.rsi6, r.rsi14, r.kdj_k, r.kdj_d, r.kdj_j, r.boll_upper, r.boll_mid, r.boll_lower]),
+          }]);
           indRows += chunk.length;
         }
         indCodes++;
