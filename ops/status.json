@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-10T20:09:21+08:00",
- "generated_at_text": "2026-12-10 20:09",
+ "generated_at": "2026-12-10T20:29:27+08:00",
+ "generated_at_text": "2026-12-10 20:29",
  "host": "MacBook (launchd)",
  "overall": "ok",
- "summary": "1/4 个任务今日已正常完成",
+ "summary": "2/4 个任务今日已正常完成",
  "tasks": [
   {
    "id": "ashare-daily",
@@ -12,23 +12,23 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-11 20:00",
-   "next_in_min": 1430,
-   "state": "running",
-   "note": "运行中或中断",
+   "next_in_min": 1410,
+   "state": "ok",
+   "note": "全部步骤成功",
    "last_run": {
-    "state": "running",
-    "note": "运行中或中断",
+    "state": "ok",
+    "note": "全部步骤成功",
     "start": "2026-12-10 20:00:00",
-    "end": null,
-    "duration_s": null,
+    "end": "2026-12-10 20:20:10",
+    "duration_s": 1210,
     "runs_today": 1,
     "log_tail": [
-     "[20:03:50] 待处理 600 只，每只取 15 根",
-     "[20:03:50] 拼装完成：75 批 / 9000 行",
-     "[20:03:50]   其中 600 只不足 25 根（指标无法计算，仍会上传原始 K 线）",
-     "[20:03:50]   其中 1 只含无成交量的 K 线（图表量柱会留空）",
-     "[20:05:39]   进度 10/75 组 / 10 请求 | 已写 1200 行 | 失败 0 只 | 138s",
-     "[20:07:53]   进度 20/75 组 / 20 请求 | 已写 2400 行 | 失败 0 只 | 273s"
+     "[2026-12-10 20:20:09] 步骤3 退出码=0",
+     "[2026-12-10 20:20:09] 步骤4/4 重点赛道日报（daily_report.py）",
+     "✅ 报告已生成: /Users/mlamp/Workbuddy/2026-08-24-16-17-11/data/reports/watch_2026-12-10.md",
+     "   赛道数: 8 | 成分股: 387 只",
+     "⚠️ 以下手动指定股票不在v5池(未纳入): 存储:恒烁股份, 光模块:博创科技, 光模块:铭普光磁, 液冷:川润股份, 液冷:依米康, 液冷:佳力图",
+     "[2026-12-10 20:20:10] 步骤4 退出码=0"
     ]
    },
    "outputs": [
@@ -46,15 +46,15 @@
     },
     {
      "label": "线上K线直传",
-     "value": "已跳过",
-     "as_of": null,
-     "ok": false
+     "value": "600 只 / 9000 行",
+     "as_of": "2026-12-10",
+     "ok": true
     },
     {
      "label": "重点赛道日报",
-     "value": "未生成",
-     "as_of": null,
-     "ok": false
+     "value": "已生成",
+     "as_of": "2026-12-10",
+     "ok": true
     }
    ]
   },
@@ -65,7 +65,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-10 20:45",
-   "next_in_min": 35,
+   "next_in_min": 15,
    "state": "pending",
    "note": "今日计划时间未到",
    "last_run": null,
@@ -97,9 +97,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-11 00:05",
-   "next_in_min": 235,
+   "next_in_min": 215,
    "state": "ok",
-   "note": "0.1 小时前推进过",
+   "note": "0.4 小时前推进过",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
@@ -138,7 +138,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-10 22:00",
-   "next_in_min": 110,
+   "next_in_min": 90,
    "state": "pending",
    "note": "今日 22:00 才运行",
    "last_run": null,
