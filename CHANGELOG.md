@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.12.3 (2026-12-10)
+
+### 🔑 管理员密钥改存数据库，不再依赖 Render 环境变量
+
+以前 `ADMIN_SECRET` 必须在 Render 后台配环境变量，否则三个写入口（K 线直传、清库、手动跑任务）
+一律 503。改为**密钥存 `app_settings` 表、服务端启动时从库里读**，部署即可用，无需后台操作。
+
+- `getAdminSecret()`：优先读环境变量（兼容旧配置），否则查 `app_settings` 的 `admin_secret` 行，
+  查库失败不缓存失败结果，下一轮自动重试
+- 新增 `POST /api/admin/claim-secret`：未认领时首次写入（窗口仅部署后几分钟，由本机立即认领）；
+  已认领后必须带正确 `x-admin-secret` 才能轮换，防止被他人改写
+- **`/api/settings` 读写都过滤 `admin_secret` 键**：读不返回（否则公开健康检查接口会泄露密钥），
+  写不接收（否则任何人可绕过认领流程注入密钥）
+- `/api/klines/upload` 中间件改 async 走 `getAdminSecret()`；`/api/admin/reset-data`、
+  `/api/jobs/:name/run`、`/api/jobs` 的 `manualRunAvailable` 同步改用该函数
+
+本地实测 14 项全过，含「重启服务后密钥从库读回」「轮换后旧密钥立即失效」「设置接口无法注入/泄露」。
+
 ## v1.12.2 (2026-12-10)
 
 ### 🔁 K 线同步定案：站点自抓停用，改由本机直传

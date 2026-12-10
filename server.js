@@ -47,14 +47,42 @@ app.use(cors());
 // 排障需要临时恢复自抓：设 KLINE_SYNC_LEGACY=1。
 const KLINE_SYNC_LEGACY = process.env.KLINE_SYNC_LEGACY === '1';
 
+// ========== 管理员密钥 ==========
+// 来源优先级：环境变量 ADMIN_SECRET → app_settings 表的 admin_secret 行。
+// 走库存储是为了不依赖 Render 后台配环境变量，也不把密钥写进代码（仓库是公开的）。
+// 该行由 POST /api/admin/claim-secret 首次写入，之后只能凭当前密钥更换；
+// /api/settings 的读写都会过滤掉这个键，避免密钥从公开接口漏出去。
+const ADMIN_SECRET_KEY = 'admin_secret';
+let adminSecretCache = null;
+let adminSecretLoaded = false;
+
+async function getAdminSecret() {
+  if (process.env.ADMIN_SECRET) return process.env.ADMIN_SECRET;
+  if (adminSecretLoaded) return adminSecretCache;
+  try {
+    const r = await dbGet('SELECT value FROM app_settings WHERE key = ?', [ADMIN_SECRET_KEY]);
+    adminSecretCache = r && r.value ? String(r.value) : null;
+    adminSecretLoaded = true;   // 只有查询成功才置位，读库失败下轮重试
+  } catch (e) {
+    console.error('[admin-secret] 从 app_settings 读取失败:', e.message);
+    adminSecretCache = null;
+  }
+  return adminSecretCache;
+}
+
+function setAdminSecretCache(v) {
+  adminSecretCache = v;
+  adminSecretLoaded = true;
+}
+
 // K 线直传的请求体可达数百 KB（250 根 × 8 只实测 370 KiB），默认 100 KiB 会直接 413。
 // 只给这一个路由放宽，并把鉴权提到解析之前：未配密钥直接拒绝，不让未鉴权的大请求进解析器。
 const parseDefaultJson = express.json();
 const parseKlineUploadJson = express.json({ limit: '256kb' });
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   if (req.method === 'POST' && /^\/api\/klines\/upload\/?$/i.test(req.path)) {
-    const secret = process.env.ADMIN_SECRET;
-    if (!secret) return res.status(503).json({ error: 'ADMIN_SECRET 未配置，K 线直传已拒绝' });
+    const secret = await getAdminSecret();
+    if (!secret) return res.status(503).json({ error: '管理员密钥未配置，K 线直传已拒绝' });
     if (req.get('x-admin-secret') !== secret) return res.status(401).json({ error: 'x-admin-secret 校验失败' });
     return parseKlineUploadJson(req, res, next);
   }
@@ -1252,7 +1280,10 @@ async function loadSettings() {
   try {
     const rows = await dbAll('SELECT key, value FROM app_settings');
     const saved = {};
-    for (const r of rows) { try { saved[r.key] = JSON.parse(r.value); } catch(e) { saved[r.key] = r.value; } }
+    for (const r of rows) {
+      if (r.key === ADMIN_SECRET_KEY) continue;   // 管理员密钥不是用户设置，绝不能进返回体
+      try { saved[r.key] = JSON.parse(r.value); } catch(e) { saved[r.key] = r.value; }
+    }
     return { ...defaultSettings, ...saved };
   } catch(e) { return { ...defaultSettings }; }
 }
@@ -1266,7 +1297,10 @@ let userSettings = { ...defaultSettings };
 
 app.get('/api/settings', (req, res) => res.json(userSettings));
 app.post('/api/settings', async (req, res) => {
-  userSettings = { ...defaultSettings, ...(req.body || {}) };
+  // 公开的 /api/settings 不接受管理员密钥键，否则任何人可绕过认领流程写入
+  const incoming = { ...(req.body || {}) };
+  delete incoming[ADMIN_SECRET_KEY];
+  userSettings = { ...defaultSettings, ...incoming };
   await saveSettingsToDB(userSettings);
   setTimeout(async () => {
     try {
@@ -1652,6 +1686,34 @@ app.post('/api/scores/upload', async (req, res) => {
   }
 });
 
+// ========== 管理员密钥首次认领 / 更换 ==========
+// 未认领时任何人可认领一次（窗口期极短：部署后立即由本机认领）；
+// 已认领后必须带正确 x-admin-secret 才能更换，防止被他人改写。
+// body: { secret: '至少32位随机串' }
+app.post('/api/admin/claim-secret', async (req, res) => {
+  try {
+    const secret = String((req.body || {}).secret || '').trim();
+    if (secret.length < 32) return res.status(400).json({ error: '密钥长度不足 32 位' });
+    const current = await getAdminSecret();
+    if (current) {
+      if (req.get('x-admin-secret') !== current) {
+        return res.status(403).json({ error: '管理员密钥已认领，更换需带当前 x-admin-secret' });
+      }
+      await dbBatch([{ sql: 'INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)', args: [ADMIN_SECRET_KEY, secret, dayjs().format('YYYY-MM-DD HH:mm:ss')] }]);
+      setAdminSecretCache(secret);
+      console.log(`[admin-secret] 已更换（来自 ${req.ip}）`);
+      return res.json({ ok: true, rotated: true });
+    }
+    await dbBatch([{ sql: 'INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)', args: [ADMIN_SECRET_KEY, secret, dayjs().format('YYYY-MM-DD HH:mm:ss')] }]);
+    setAdminSecretCache(secret);
+    console.log(`[admin-secret] ✅ 首次认领完成（来自 ${req.ip}）`);
+    res.json({ ok: true, claimed: true });
+  } catch (e) {
+    console.error('[admin-secret] 认领失败:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ========== 清库（危险操作，仅限管理员） ==========
 // body: { secret, tables: ['stock_score', ...], dry_run: true }
 // 白名单表 + ADMIN_SECRET 校验；dry_run 只返回行数不执行删除。
@@ -1664,8 +1726,8 @@ const RESETTABLES = [
 app.post('/api/admin/reset-data', async (req, res) => {
   try {
     const { secret, tables = [], dry_run = true } = req.body || {};
-    const expected = process.env.ADMIN_SECRET;
-    if (!expected) return res.status(503).json({ error: '服务端未配置 ADMIN_SECRET，接口已禁用' });
+    const expected = await getAdminSecret();
+    if (!expected) return res.status(503).json({ error: '服务端未配置管理员密钥，接口已禁用' });
     if (secret !== expected) return res.status(403).json({ error: 'secret 不正确' });
     if (!Array.isArray(tables) || tables.length === 0) return res.status(400).json({ error: 'tables 为空' });
 
@@ -2142,17 +2204,17 @@ app.get('/api/ops/status', async (req, res) => {
   }
 });
 
-app.get('/api/jobs', (req, res) => {
+app.get('/api/jobs', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({
-    manualRunAvailable: Boolean(process.env.ADMIN_SECRET),
+    manualRunAvailable: Boolean(await getAdminSecret()),
     jobs: Array.from(jobs.values(), ({ state }) => state),
   });
 });
 
-app.post('/api/jobs/:name/run', (req, res) => {
-  const secret = process.env.ADMIN_SECRET;
-  if (!secret) return res.status(503).json({ error: '服务端未配置 ADMIN_SECRET' });
+app.post('/api/jobs/:name/run', async (req, res) => {
+  const secret = await getAdminSecret();
+  if (!secret) return res.status(503).json({ error: '服务端未配置管理员密钥' });
   const expected = Buffer.from(`Bearer ${secret}`);
   const provided = Buffer.from(req.get('Authorization') || '');
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
