@@ -1,5 +1,36 @@
 # Changelog
 
+## v1.12.1 (2026-12-10)
+
+### 🔧 K 线直传两处致命缺陷修复（部署前拦截）
+
+v1.12.0 的直传端点在真实报文下会失败两次，且第二次是静默毁数据，均已实测复现并修掉。
+
+**1. 请求体超限：8 只 × 250 根 = 370 KiB，默认上限 100 KiB → 413**
+- `server.js` 原为裸的 `app.use(express.json())`。改为按路由分发的解析器：`POST /api/klines/upload` 用 `limit: '256kb'`，其余路由仍走默认 100 KiB
+- 鉴权同时前移到解析之前：`ADMIN_SECRET` 未配返回 **503**，头不一致返回 **401**，都不再进解析器
+- 顺带修正一处历史口径：`data/sw_base_table_v6_600` 切换后 K 线只需 600 只，`upload_scores.py` 的 `BATCH=50`（注释「避免413」）不再照搬，客户端改为按字节切批
+
+**2. NULL 覆盖：`INSERT OR REPLACE` 在 Postgres 上会把已有值抹成 NULL**
+- 线上跑 Postgres，`src/data/db.js` 的方言层把 `INSERT OR REPLACE` 自动改写成「每个非主键列无条件 = EXCLUDED」。直传缺的 `volume/amount/amplitude/pct_chg/chg/turnover` 会把站点同步已写好的值覆盖成 NULL，等于「补 K 线」反过来毁数据
+- 改为**原生** `INSERT INTO ... ON CONFLICT (code, trade_date) DO UPDATE SET x = COALESCE(EXCLUDED.x, daily_kline.x)`。原生 ON CONFLICT 不匹配那个改写，方言层只转 `?` 占位符
+- 可选字段改用 `optionalNumber()`，空字符串和 NaN 一律落 `null`（原来 `?? null` 会把 `''`/`NaN` 当成有值写进去）
+- `close` 仍强制覆盖（有效行必填），`0` 是有效值会正常覆盖
+- 指标计算入口对缺失高低价按收盘价兜底，避免 KDJ 出 NaN
+
+**实测（本地 SQLite 实例）**
+
+| 用例 | 结果 |
+|---|---|
+| 服务端未配 `ADMIN_SECRET` | 503 ✓（带任何密钥都拒绝） |
+| 密钥缺失 / 不匹配 | 401 ✓ |
+| 180 KiB 报文 → 直传端点 | 200 ✓ |
+| 316 KiB 报文 → 直传端点 | 413 ✓ |
+| 180 KiB 报文 → `/api/scores/upload` | 413 ✓（证明全局未放宽） |
+| 先写全字段，再只带 `close` | `open/high/low/volume/amount/turnover` 全部保留旧值 ✓ |
+| 再带 `volume=0, pct_chg=0` | 0 正常覆盖 ✓ |
+| 真实报文 16 只 × 250 根 | 4000 行，2 组切成 **4 个请求**（字节切批生效），失败 0 ✓ |
+
 ## v1.12.0 (2026-12-10)
 
 ### 📈 K 线直传：全池 K 线与技术指标补全

@@ -39,7 +39,19 @@ const legacyScoringDisabled = process.env.DISABLE_LEGACY_SCORING === 'true';
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+// K 线直传的请求体可达数百 KB（250 根 × 8 只实测 370 KiB），默认 100 KiB 会直接 413。
+// 只给这一个路由放宽，并把鉴权提到解析之前：未配密钥直接拒绝，不让未鉴权的大请求进解析器。
+const parseDefaultJson = express.json();
+const parseKlineUploadJson = express.json({ limit: '256kb' });
+app.use((req, res, next) => {
+  if (req.method === 'POST' && /^\/api\/klines\/upload\/?$/i.test(req.path)) {
+    const secret = process.env.ADMIN_SECRET;
+    if (!secret) return res.status(503).json({ error: 'ADMIN_SECRET 未配置，K 线直传已拒绝' });
+    if (req.get('x-admin-secret') !== secret) return res.status(401).json({ error: 'x-admin-secret 校验失败' });
+    return parseKlineUploadJson(req, res, next);
+  }
+  return parseDefaultJson(req, res, next);
+});
 
 // ========== API 路由 ==========
 
@@ -1459,40 +1471,60 @@ app.post('/api/universe/reset', async (req, res) => {
 // 实测 1800 只里有 82% 一根 K 线都没有、有数据的中位停在 11-11，个股详情页图表不可用。
 // 本地管线本就有全池历史（data/kline_recent.csv + 冷归档），改为收盘后直传。
 // 每批只重算本批涉及的股票指标，避免一次性全库重算把请求拖死。
+// 鉴权已在全局中间件中前置（未配 ADMIN_SECRET 则 503，头不一致则 401）。
 app.post('/api/klines/upload', async (req, res) => {
   try {
-    const secret = process.env.ADMIN_SECRET;
-    if (secret && req.get('x-admin-secret') !== secret) {
-      return res.status(401).json({ error: 'x-admin-secret 校验失败' });
-    }
     const rows = req.body?.rows;
     if (!Array.isArray(rows) || rows.length === 0) {
       return res.status(400).json({ error: 'rows 数组为空' });
     }
 
+    // 可选字段缺失/非法一律落 null，交由下面的 COALESCE 保留线上旧值。
+    // 不能用 `?? null`：空字符串和 NaN 会被当成"有值"写进库。
+    const optionalNumber = v => {
+      if (v == null || (typeof v === 'string' && v.trim() === '')) return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
     const clean = [];
     let skipped = 0;
     for (const r of rows) {
       const code = String(r.code ?? '').trim();
       const tdate = String(r.date ?? r.trade_date ?? '').replace(/-/g, '').slice(0, 8);
-      const close = Number(r.close);
-      if (!/^\d{6}$/.test(code) || !/^\d{8}$/.test(tdate) || !isFinite(close) || close <= 0) { skipped++; continue; }
+      const close = optionalNumber(r.close);
+      if (!/^\d{6}$/.test(code) || !/^\d{8}$/.test(tdate) || close === null || close <= 0) { skipped++; continue; }
+      const volume = optionalNumber(r.volume);
       clean.push([
         code, tdate,
-        Number(r.open) || close, close, Number(r.high) || close, Number(r.low) || close,
-        r.volume == null ? null : Math.round(Number(r.volume) || 0),
-        r.amount ?? null, r.amplitude ?? null, r.pct_chg ?? null, r.chg ?? null, r.turnover ?? null,
+        optionalNumber(r.open), close, optionalNumber(r.high), optionalNumber(r.low),
+        volume === null ? null : Math.round(volume),
+        optionalNumber(r.amount), optionalNumber(r.amplitude), optionalNumber(r.pct_chg),
+        optionalNumber(r.chg), optionalNumber(r.turnover),
       ]);
     }
     if (clean.length === 0) {
       return res.status(400).json({ error: '无有效行（需 code 6 位、date 8 位、close > 0）' });
     }
 
+    // 必须是原生 ON CONFLICT，不能写 INSERT OR REPLACE：
+    // 线上跑 Postgres，db.js 的方言层会把 INSERT OR REPLACE 改写成「每个非主键列无条件 = EXCLUDED」，
+    // 直传缺的字段（volume/amount/turnover 等）就会把同步已写好的值抹成 NULL。
+    // 原生 ON CONFLICT 不匹配那个改写，方言层只转 ? 占位符；本地 SQLite 同样支持。
+    const upsertDailyKline = `INSERT INTO daily_kline (code,trade_date,open,close,high,low,volume,amount,amplitude,pct_chg,chg,turnover)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT (code, trade_date) DO UPDATE SET
+        open      = COALESCE(EXCLUDED.open, daily_kline.open),
+        close     = EXCLUDED.close,
+        high      = COALESCE(EXCLUDED.high, daily_kline.high),
+        low       = COALESCE(EXCLUDED.low, daily_kline.low),
+        volume    = COALESCE(EXCLUDED.volume, daily_kline.volume),
+        amount    = COALESCE(EXCLUDED.amount, daily_kline.amount),
+        amplitude = COALESCE(EXCLUDED.amplitude, daily_kline.amplitude),
+        pct_chg   = COALESCE(EXCLUDED.pct_chg, daily_kline.pct_chg),
+        chg       = COALESCE(EXCLUDED.chg, daily_kline.chg),
+        turnover  = COALESCE(EXCLUDED.turnover, daily_kline.turnover)`;
     for (let j = 0; j < clean.length; j += 500) {
-      await dbBatch(clean.slice(j, j + 500).map(a => ({
-        sql: `INSERT OR REPLACE INTO daily_kline (code,trade_date,open,close,high,low,volume,amount,amplitude,pct_chg,chg,turnover) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-        args: a,
-      })));
+      await dbBatch(clean.slice(j, j + 500).map(args => ({ sql: upsertDailyKline, args })));
     }
 
     const codes = [...new Set(clean.map(a => a[0]))];
@@ -1501,7 +1533,9 @@ app.post('/api/klines/upload', async (req, res) => {
       for (const code of codes) {
         const ks = await dbAll('SELECT trade_date,close,high,low,volume FROM daily_kline WHERE code = ? ORDER BY trade_date ASC', [code]);
         if (ks.length < 25) continue;
-        const inds = calcAllIndicators(ks).filter(r => r.ma5 !== null);
+        // 直传允许 OHLC 缺值（缺就不覆盖线上旧值），但指标要用高低价，缺时按收盘价兜底
+        const indicatorBars = ks.map(k => ({ ...k, high: k.high ?? k.close, low: k.low ?? k.close }));
+        const inds = calcAllIndicators(indicatorBars).filter(r => r.ma5 !== null);
         for (let j = 0; j < inds.length; j += 200) {
           const chunk = inds.slice(j, j + 200);
           await dbBatch(chunk.map(r => ({
