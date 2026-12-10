@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-10T21:49:52+08:00",
- "generated_at_text": "2026-12-10 21:49",
+ "generated_at": "2026-12-10T22:10:00+08:00",
+ "generated_at_text": "2026-12-10 22:10",
  "host": "MacBook (launchd)",
  "overall": "ok",
- "summary": "3/4 个任务今日已正常完成",
+ "summary": "4/4 个任务今日已正常完成",
  "tasks": [
   {
    "id": "ashare-daily",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-11 20:00",
-   "next_in_min": 1330,
+   "next_in_min": 1309,
    "state": "ok",
    "note": "全部步骤成功",
    "last_run": {
@@ -65,7 +65,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-11 20:45",
-   "next_in_min": 1375,
+   "next_in_min": 1354,
    "state": "ok",
    "note": "全部步骤成功",
    "last_run": {
@@ -112,9 +112,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-11 00:05",
-   "next_in_min": 135,
+   "next_in_min": 114,
    "state": "ok",
-   "note": "1.7 小时前推进过",
+   "note": "0.2 小时前推进过",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
@@ -140,7 +140,7 @@
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2026-12-10 08:00:00 · 第 338 轮",
+     "value": "末根 2026-12-10 08:00:00 · 第 339 轮",
      "as_of": "2026-12-10 08:00:00",
      "ok": true
     }
@@ -152,11 +152,26 @@
    "desc": "引擎 → 清单 → 简报 → 算法加密归档",
    "installed": true,
    "schedule": "每天 22:00",
-   "next_run": "2026-12-10 22:00",
-   "next_in_min": 10,
-   "state": "pending",
-   "note": "今日 22:00 才运行",
-   "last_run": null,
+   "next_run": "2026-12-11 22:00",
+   "next_in_min": 1429,
+   "state": "ok",
+   "note": "全部步骤成功",
+   "last_run": {
+    "state": "ok",
+    "note": "全部步骤成功",
+    "start": "2026-12-10 22:00:00",
+    "end": "2026-12-10 22:00:38",
+    "duration_s": 38,
+    "runs_today": 1,
+    "log_tail": [
+     "· 数据未推进（as_of_bar 与上版一致），跳过提交",
+     "[2026-12-10 22:00:24] 步骤3 退出码=0",
+     "[2026-12-10 22:00:24] 步骤4/4 算法加密归档（publish_algo_encrypted.py）",
+     "· 已归档 53 个文件：明文 238,803B → 密文 238,835B",
+     "✅ 已推送 algo 分支：crypto-algo-2026-12-10.tar.gz.enc　key_id edd77dc4",
+     "[2026-12-10 22:00:38] 步骤4 退出码=0"
+    ]
+   },
    "outputs": [
     {
      "label": "脱敏简报（线上可取）",
