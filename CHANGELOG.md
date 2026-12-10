@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.12.0 (2026-12-10)
+
+### 📈 K 线直传：全池 K 线与技术指标补全
+
+**背景**：站点自身的 K 线同步只覆盖 `stock_pool`（约 200 只），且依赖 Render 实例常驻（免费版休眠即停）。2026-12-10 对 1800 只池子抽样 80 只实测：**82% 一根 K 线都没有**，有数据的中位停在 11-11，末根 ≥12-01 的 0 只；技术指标（MA/MACD/RSI/BOLL）只存在于老 K 线上 → 个股详情页图表基本不可用。
+
+GitHub Actions 里的 `monitor.py` 自愈（北京 15:35~22:00 驱动 `/api/sync/step`）顶不住：schedule 被限流到每天 2~3 次，近 6 天所有 run 只跑 30~40 秒，根本没进自愈分支。而 `freshness.kline_diff_days` 用的是全库 `MAX(trade_date)`，只要股票池里几只被写就成了「今天」，是假绿。
+
+**新增 API**
+- `POST /api/klines/upload` — 接收 `{ rows: [{code, date, open, high, low, close, volume?, amount?, turnover?, pct_chg?}] }`
+  - `daily_kline` 主键 `(code, trade_date)`，`INSERT OR REPLACE` 幂等覆盖
+  - 每批只重算**本批涉及股票**的技术指标（复用 `calcAllIndicators`），避免全库重算把请求拖死
+  - 非法行（code 非 6 位 / date 非 8 位 / close ≤ 0）计入 `skipped` 不报错
+  - 若服务端配了 `ADMIN_SECRET`，则要求 `x-admin-secret` 头一致（未配则不校验，与 `/api/scores/upload` 行为一致）
+
+**本机侧（配套，不在本仓库）**
+- 新增 `scripts/cron/upload_klines.py`：冷归档（`data/cold/kline/*.csv.gz`，968 只，2021-08 起）+ 当日增量（`data/kline_recent.csv`）合并去重后分批推送，`pct_chg` 由相邻收盘价现算
+- 接入 A 股日更管线为步骤 3（`--bars 15`），失败不阻断日报
+- 任务中心看板新增一行产出「线上K线直传：N 只 / M 行」
+
 ## v1.11.0 (2026-12-09)
 
 ### 📊 定时任务运行状态可视（本机 launchd 心跳）

@@ -1454,6 +1454,72 @@ app.post('/api/universe/reset', async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
+// ========== K 线直传 ==========
+// 站点自身同步只能覆盖 stock_pool 约 200 只，且依赖 Render 实例常驻（免费版休眠即停），
+// 实测 1800 只里有 82% 一根 K 线都没有、有数据的中位停在 11-11，个股详情页图表不可用。
+// 本地管线本就有全池历史（data/kline_recent.csv + 冷归档），改为收盘后直传。
+// 每批只重算本批涉及的股票指标，避免一次性全库重算把请求拖死。
+app.post('/api/klines/upload', async (req, res) => {
+  try {
+    const secret = process.env.ADMIN_SECRET;
+    if (secret && req.get('x-admin-secret') !== secret) {
+      return res.status(401).json({ error: 'x-admin-secret 校验失败' });
+    }
+    const rows = req.body?.rows;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ error: 'rows 数组为空' });
+    }
+
+    const clean = [];
+    let skipped = 0;
+    for (const r of rows) {
+      const code = String(r.code ?? '').trim();
+      const tdate = String(r.date ?? r.trade_date ?? '').replace(/-/g, '').slice(0, 8);
+      const close = Number(r.close);
+      if (!/^\d{6}$/.test(code) || !/^\d{8}$/.test(tdate) || !isFinite(close) || close <= 0) { skipped++; continue; }
+      clean.push([
+        code, tdate,
+        Number(r.open) || close, close, Number(r.high) || close, Number(r.low) || close,
+        r.volume == null ? null : Math.round(Number(r.volume) || 0),
+        r.amount ?? null, r.amplitude ?? null, r.pct_chg ?? null, r.chg ?? null, r.turnover ?? null,
+      ]);
+    }
+    if (clean.length === 0) {
+      return res.status(400).json({ error: '无有效行（需 code 6 位、date 8 位、close > 0）' });
+    }
+
+    for (let j = 0; j < clean.length; j += 500) {
+      await dbBatch(clean.slice(j, j + 500).map(a => ({
+        sql: `INSERT OR REPLACE INTO daily_kline (code,trade_date,open,close,high,low,volume,amount,amplitude,pct_chg,chg,turnover) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        args: a,
+      })));
+    }
+
+    const codes = [...new Set(clean.map(a => a[0]))];
+    let indCodes = 0, indRows = 0;
+    if (req.body?.recompute !== false) {
+      for (const code of codes) {
+        const ks = await dbAll('SELECT trade_date,close,high,low,volume FROM daily_kline WHERE code = ? ORDER BY trade_date ASC', [code]);
+        if (ks.length < 25) continue;
+        const inds = calcAllIndicators(ks).filter(r => r.ma5 !== null);
+        for (let j = 0; j < inds.length; j += 200) {
+          const chunk = inds.slice(j, j + 200);
+          await dbBatch(chunk.map(r => ({
+            sql: `INSERT OR REPLACE INTO technical_indicators (code,trade_date,ma5,ma10,ma20,ma60,ma120,ma250,vol_ma5,vol_ma20,macd_dif,macd_dea,macd_bar,rsi6,rsi14,kdj_k,kdj_d,kdj_j,boll_upper,boll_mid,boll_lower) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+            args: [code, r.trade_date, r.ma5, r.ma10, r.ma20, r.ma60, r.ma120, r.ma250, r.vol_ma5, r.vol_ma20, r.macd_dif, r.macd_dea, r.macd_bar, r.rsi6, r.rsi14, r.kdj_k, r.kdj_d, r.kdj_j, r.boll_upper, r.boll_mid, r.boll_lower],
+          })));
+          indRows += chunk.length;
+        }
+        indCodes++;
+      }
+    }
+
+    res.json({ ok: true, inserted: clean.length, skipped, codes: codes.length, indCodes, indRows });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ========== Phase1.5 新打分上传 ==========
 // 接收本地打分引擎产出的七维分（V/Q/G/F/T/M/L）+ 评级，upsert 到 stock_score。
 // 字段映射：V→valuation_score  Q→quality_score  T→technical_score  M→fund_score
