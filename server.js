@@ -8,6 +8,11 @@ const path = require('path');
 const fs = require('fs');
 const { timingSafeEqual } = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+
+// 本次进程的唯一标记（每进程一次）。用途：判断实例是否被重启过（部署/平台重启/OOM/休眠），
+// 见 /api/version 与启动日志；pid 会被复用，不能单独作为判据。
+const BOOT_ID = randomBytes(6).toString('hex');
 
 // ========== 启动前种子数据检查 ==========
 if (process.env.NODE_ENV !== 'localdev' && !process.env.SUPABASE_DB_URL && !process.env.DATABASE_URL) {
@@ -1315,18 +1320,23 @@ app.post('/api/settings', async (req, res) => {
 });
 
 // 版本信息
-// uptime_sec / started_at 用于判断 Render 实例有没有真的休眠过：
-// 隔一段时间再请求一次，若 uptime_sec 比两次请求的时间差还小，说明进程被重启过（= 睡着过）。
+// uptime_sec / started_at / pid / boot_id 用于判断 Render 实例有没有真的休眠过：
+// 隔一段时间再请求一次，若 uptime_sec 比两次请求的时间差还小、或 boot_id 变了，
+// 说明进程被重启过。注意四种原因（部署 / 平台重启 / OOM / 闲置休眠）都会导致重置，
+// 要区分必须拿重置时刻去对 Render 控制台的 Events/Deploys 与 Logs，不能只看 HTTP 采样。
+// boot_id 每个进程只生成一次、并在启动日志里打印同一个值，比 pid 可靠（pid 会被复用）。
 app.get('/api/version', (req, res) => {
   let version = 'unknown';
   try { version = fs.readFileSync(path.join(__dirname, 'VERSION'), 'utf8').trim(); } catch(e) {}
+  res.set('Cache-Control', 'no-store');
   res.json({
     version,
     name: '仓位满上 TopUp',
     build_time: new Date().toISOString(),
     uptime_sec: Math.round(process.uptime()),
     started_at: new Date(Date.now() - process.uptime() * 1000).toISOString(),
-    pid: process.pid
+    pid: process.pid,
+    boot_id: BOOT_ID
   });
 });
 
@@ -2671,6 +2681,7 @@ app.listen(PORT, '0.0.0.0', async () => {
   console.log('  API地址: http://0.0.0.0:' + PORT);
   console.log('  时间: ' + dayjs().format('YYYY-MM-DD HH:mm:ss'));
   console.log('  数据库: ' + (usePostgres ? 'Supabase/PostgreSQL' : (useTurso ? 'Turso云数据库' : '本地SQLite')));
+  console.log('  boot_id: ' + BOOT_ID + '  (与 /api/version 的 boot_id 对齐，用于判定实例是否重启过)');
   console.log('═══════════════════════════════════════');
   
   scheduleJobs();
