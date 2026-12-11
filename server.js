@@ -1340,6 +1340,31 @@ app.get('/api/version', (req, res) => {
   });
 });
 
+// ========== 数据库健康检查（Render healthCheckPath 专用） ==========
+// 原来的 healthCheckPath 是 /api/settings，它只是 res.json(userSettings) 纯内存返回，
+// 库挂了平台照样报健康（假绿）。这里真去查一次库：不通返回 503，Render 才能判定 unhealthy。
+// 5s 超时兜底：DB 半死（连接建得上、查询不返回）时不把探测请求挂死。
+app.get('/api/health/db', async (req, res) => {
+  const t0 = Date.now();
+  const dbKind = usePostgres ? 'postgres' : 'sqlite';
+  res.set('Cache-Control', 'no-store');
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('db ping timeout 5s')), 5000);
+  });
+  try {
+    // 启动期建连接 + 跑建表 DDL 完成前不算健康
+    await Promise.race([dbIsReady(), timeout]);
+    const row = await Promise.race([dbGet('SELECT 1 AS ok'), timeout]);
+    if (!row) throw new Error('db ping 返回空结果');
+    res.json({ ok: true, db: dbKind, latency_ms: Date.now() - t0, boot_id: BOOT_ID });
+  } catch (e) {
+    res.status(503).json({ ok: false, db: dbKind, error: e.message, latency_ms: Date.now() - t0, boot_id: BOOT_ID });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+});
+
 // ========== 期权模块 ==========
 const { publicClient: deribit } = require('./src/options/deribit');
 const { priceOption } = require('./src/options/pricing');

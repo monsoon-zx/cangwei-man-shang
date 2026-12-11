@@ -2,6 +2,36 @@
 
 ## v1.12.5 (2026-12-11)
 
+### 🩺 健康检查改查真库（原来的 `healthCheckPath` 是假绿）
+
+`render.yaml` 里 `healthCheckPath: /api/settings`，而 `/api/settings` 的实现是 `res.json(userSettings)` —— **纯内存返回**。
+也就是说数据库彻底挂掉时，平台健康检查照样通过、部署照样判成功，这条检查形同不存在。
+
+- 新增 `GET /api/health/db`：真跑一次 `SELECT 1`，不通返回 **503**；5s 超时兜底（库半死时不把探测请求挂住）；
+  带 `Cache-Control: no-store`，返回 `{ ok, db, latency_ms, boot_id }`
+- `render.yaml` 的 `healthCheckPath` 换成 `/api/health/db`
+- 顺带记录一个坑：`dbIsReady()` 的 Postgres 分支把错误吞在 `catch` 里（只打日志不 rethrow），
+  所以它**不能**当就绪判据，真判据必须是这次真查询
+
+本地三实例实测：
+
+| 场景 | 结果 |
+|---|---|
+| 正常（本地 SQLite） | 200 / 7ms，`{"ok":true,"db":"sqlite","latency_ms":1}` |
+| 库拒绝连接（ECONNREFUSED） | **503** / 18ms |
+| 库不可路由（挂死不响应） | **503** / 5.02s（超时兜底生效） |
+
+同一时刻 `/api/version` 与 `/api/settings` 都还是 200 —— 正好印证旧判据是假绿。
+
+### 🗑️ 删掉 Turso 死依赖 `@libsql/client`
+
+`useTurso` 在 `src/data/db.js` 两处硬编码 `false`，站点启动从不加载 libsql；
+唯一引用点是手工脚本 `scripts/migrate-to-turso.js`，而 Turso 早已停用 → 依赖与脚本一起删。
+
+- `package.json` / `package-lock.json` 移除 `@libsql/client`（lock 里 42 处 libsql 条目清零）
+- 删除 `scripts/migrate-to-turso.js`
+- 生产依赖从 9 个降到 8 个（`axios / better-sqlite3 / cors / dayjs / express / iconv-lite / node-cron / pg`）
+
 ### 🧹 清理两个「幽灵函数」调用点（v1.8.0 遗留）
 
 `server.js` 里 **5 处调用了 `calcAllCrowding()` / `calcAllShortSignals()`，但这两个函数全仓库没有任何定义或 import**。
