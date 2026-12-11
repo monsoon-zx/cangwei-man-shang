@@ -1,6 +1,8 @@
 # crypto brief · 加密模拟盘简报（公开数据源）
 
-本分支只放**脱敏后的模拟盘简报**，供外部应用读取。不包含策略源码，也不包含任何账户金额。
+本分支只放**脱敏后的模拟盘简报**，供外部应用读取。不包含策略源码，也不包含真实账户金额
+（数量与名义金额按 `account.assumed_capital_usd`（预设 10,000 USDT）× 净值指数换算，
+是该口径下的虚拟值，不是真实持仓规模）。
 
 ## 取数
 
@@ -26,14 +28,19 @@ CDN 备选（中国大陆更易访问）：把 `https://raw.githubusercontent.co
 - `generated_at`：生成时间（ISO 8601，+08:00）
 - `as_of_bar_utc`：数据截止的 4H K 线（UTC）
 - `data_lag_bars`：本地缓存比数据截止时间领先几根（0 表示无滞后）
+- `account`：**展示口径**。`assumed_capital_usd`（预设本金 10,000 USDT）、
+  `nav_index`、`equity_usd`（= 预设本金 × 净值倍数）。所有 `qty` / `notional_usd`
+  都按这个权益换算，**不代表真实账户规模**
 - `performance`：**唯一真实成绩**，前瞻段已实现口径
   - `nav_index` 起点 100；`return_pct` 累计收益 %；`drawdown_pct` 距峰值回撤 %
   - `closed_trades` / `win_rate_pct` / `avg_r`（平均 R 倍数，1R = 打满止损的亏损额）
 - `equity_curve`：`[{t, index}]`，按已平仓时点复利还原的净值指数
-- `positions`：当前活仓。**只给** `entry` / `stop` / `stop_dist_pct` / `lev_nominal`
-  （名义杠杆 = 入场价÷止损距离，是风险杠杆不是借钱倍数）/ `r_now`（浮盈 R）。
-  不给数量、风险金额、名义头寸、保证金
-- `recent_closed`：近期平仓，含 `r` 与 `pnl_pct`
+- `positions`：当前活仓。`entry`（成交价）/ `stop`（止损价）/ `stop_dist_pct`（止损距离 %）
+  / `lev_nominal`（名义杠杆 = 入场价÷止损距离，是风险杠杆不是借钱倍数）/ `r_now`（浮盈 R）
+  / `qty`（数量）/ `risk_usd`（该笔风险金额）/ `notional_usd`（名义金额）/ `margin_usd_10x`（10x 逐仓保证金）
+  其中数量与金额一律是 `account` 口径的虚拟值
+- `recent_closed`：近期平仓，含 `entry` / `exit`（成交价与出场价）/ `qty` / `notional_usd`
+  / `stop_dist_pct` / `r` / `pnl_pct`
 - `market`：四币阶段判定 `dir`（bull/bear/range）、`vol`（L/M/H）、`trend`（T=通过 ER 门控）、
   `can_long` / `can_short`
 - `risk`：当前风控开关的实际值，含回撤刹车是否触发
@@ -42,5 +49,8 @@ CDN 备选（中国大陆更易访问）：把 `https://raw.githubusercontent.co
 
 ## 脱敏口径
 
-对外只披露**比值类**指标：净值指数、收益率 %、R 倍数、止损距离 %、杠杆倍数。
-不披露本金规模、持仓数量、风险金额、名义头寸、保证金占用、回放段复利权益。
+趋势成绩只给**比值类**指标：净值指数、收益率 %、R 倍数、止损距离 %、杠杆倍数。
+
+数量与名义金额按 `account.assumed_capital_usd = 10,000 USDT` 这个**预设本金**换算，
+是「假设本金 1 万时该笔会下多少」的虚拟值（`qty = equity_usd × risk_pct ÷ 止损距离`）。
+真实账户规模、真实持仓数量、真实保证金占用、回放段复利权益均不披露。
