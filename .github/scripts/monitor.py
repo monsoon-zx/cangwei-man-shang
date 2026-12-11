@@ -76,9 +76,13 @@ FATAL_PROBLEMS = {"服务不可用", "监控接口异常"}
 # ---- 自愈同步（2026-11-03 新增，代替从未入库的 sync.yml） ----
 # 为什么放在 monitor.py 而不是独立 workflow：
 #   .github/workflows/sync.yml 因 PAT 缺 workflow scope 一直无法推送（API 返回 404），
-#   Render 免费实例的 node-cron 又随休眠失效（crowding 停更 66 天为证）。而
+#   Render 免费实例的 node-cron 又随休眠失效。而
 #   monitor.py 在 .github/scripts/ 下、属普通文件，可正常更新，且 monitor.yml
 #   已经每小时触发它 —— 直接复用这条已验证可靠的调度。
+#   【2026-12-11 更正】此处原写「crowding 停更 66 天为证」是错的，已删：拥挤度停更的真因是
+#   v1.8.0（e6a6132，2026-09-01）把 calcAllCrowding() 的实现删了、调用点留着，属于静默
+#   ReferenceError，cron 多可靠都不会更新；且站点内那处每 10 分钟自 ping 在 2026-08-06 就在跑、
+#   之后 09-01 仍实测到 25.9s 冷启动 → 不能用「某表停更」证明休眠或 cron 失效。
 AUTOSYNC_START = "15:35"     # 北京。**不能再早**：实测东财当日日线在 15:30 之后才逐步
                              # 落地，15:05 开跑拉到的最后一根还是 T-1（200 只全部只到昨天），
                              # 白跑一轮还留下「全库 MAX 新鲜、个股全落后」的假绿。15:00 收盘够等了。
