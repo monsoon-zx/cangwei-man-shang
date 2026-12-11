@@ -1866,17 +1866,52 @@ function paperCurve(rows) {
   }).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// 加密持仓/成交的数量：公开简报直接给 qty；本地账本由 risk_amt ÷ 止损距离换算。
+// 回放段（live=false）仓位是复利账面，金额会大到失真，一律不给数量。
+function cryptoQty(row) {
+  const direct = paperNumber(row?.qty ?? row?.quantity);
+  if (direct !== null) return direct;
+  if (row?.live === false) return null;
+  const risk = paperNumber(row?.risk_amt ?? row?.risk_usd);
+  const unit = paperNumber(row?.risk_unit);
+  if (risk === null || !unit) return null;
+  return risk / Math.abs(unit);
+}
+
+function cryptoLevNominal(row, entry, stop) {
+  const direct = paperNumber(row?.lev_nominal ?? row?.lev_L);
+  if (direct !== null) return direct;
+  const px = paperNumber(entry);
+  const dist = Math.abs((px ?? 0) - (paperNumber(stop) ?? px ?? 0));
+  return px && dist ? px / dist : null;
+}
+
 function paperPositions(rows) {
   if (!rows || typeof rows !== 'object') return null;
   const positions = Array.isArray(rows) ? rows.map(row => [null, row]) : Object.entries(rows);
   return positions.flatMap(([key, row]) => {
     const symbol = paperText(row?.code ?? row?.pair ?? row?.symbol ?? key);
     if (!symbol) return [];
+    const entry = paperNumber(row?.entry ?? row?.entry_price ?? row?.last_price ?? row?.mark_price);
+    const stop = paperNumber(row?.stop ?? row?.stop_price);
+    const qty = cryptoQty(row);
+    const notional = paperNumber(row?.notional_usd) ?? (qty !== null && entry ? qty * entry : null);
+    const stopPct = paperNumber(row?.stop_dist_pct)
+      ?? (entry && stop ? Math.abs(entry - stop) / entry * 100 : null);
     return [{
       symbol, name: paperText(row?.name), side: paperText(row?.side),
-      quantity: paperNumber(row?.shares ?? row?.qty ?? row?.quantity),
-      price: paperNumber(row?.last_price ?? row?.mark_price ?? row?.entry_price ?? row?.entry),
+      quantity: qty,
+      price: entry,
       weight: paperNumber(row?.weight_pct ?? row?.position_pct),
+      // 加密专用（简报 schema_version>=2 才有，缺字段时前端显示「—」）
+      pattern: paperText(row?.pattern ?? row?.pb),
+      entry, stop, stopPct,
+      notionalUsd: notional,
+      riskUsd: paperNumber(row?.risk_usd ?? row?.risk_amt),
+      marginUsd10x: paperNumber(row?.margin_usd_10x) ?? (notional ? notional / 10 : null),
+      levNominal: cryptoLevNominal(row, entry, stop),
+      rNow: paperNumber(row?.r_now ?? row?.mtm_r ?? row?.r),
+      openedAt: paperText(row?.opened_at ?? row?.t_in),
     }];
   });
 }
@@ -1888,10 +1923,24 @@ function paperTrades(rows) {
     const date = paperText(row?.date ?? row?.t_out ?? row?.time ?? row?.closed_at);
     const symbol = paperText(row?.code ?? row?.pair ?? row?.symbol);
     if (!date || !symbol) return [];
+    const entry = paperNumber(row?.entry ?? row?.entry_price);
+    const exit = paperNumber(row?.exit ?? row?.exit_price ?? row?.price);
+    const qty = cryptoQty(row);
     return [{
       date, symbol, side: paperText(row?.side),
-      quantity: paperNumber(row?.shares ?? row?.qty ?? row?.quantity),
-      price: paperNumber(row?.price ?? row?.exit),
+      quantity: qty,
+      price: exit,
+      pattern: paperText(row?.pattern ?? row?.pb),
+      entry, exit,
+      notionalUsd: paperNumber(row?.notional_usd)
+        ?? (qty !== null && entry ? qty * entry : null),
+      riskUsd: paperNumber(row?.risk_usd),
+      stopPct: paperNumber(row?.stop_dist_pct),
+      levNominal: paperNumber(row?.lev_nominal),
+      r: paperNumber(row?.r),
+      pnlPct: paperNumber(row?.pnl_pct),
+      reason: paperText(row?.exit_reason ?? row?.reason),
+      openedAt: paperText(row?.opened_at ?? row?.t_in),
     }];
   }).reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
 }
@@ -1979,24 +2028,181 @@ function drawdownPercent(equity, peak) {
   return equity !== null && peak > 0 ? Math.max(0, (1 - equity / peak) * 100) : null;
 }
 
+// ---------- A 股模拟盘：账本明细映射 ----------
+// 账本 state.json 里的字段比接口原先暴露的多得多（现金、初始资金、每个曲线点的持仓数/换手、
+// 待成交委托、成交的赛道/金额/原因）。页面「看不出东西」的根因在接口层，不在这里的渲染。
+
+// 曲线点明细：chart 需要 换手/持仓数/累计收益，前端不再自己反推。
+function asharePoints(state) {
+  const rows = Array.isArray(state?.equity_curve) ? state.equity_curve : [];
+  const initial = paperNumber(state?.initial_capital);
+  return rows.flatMap(row => {
+    const date = paperText(row?.date);
+    const value = paperNumber(row?.equity);
+    if (!date || value === null) return [];
+    return [{
+      date, value,
+      cash: paperNumber(row?.cash),
+      positionValue: paperNumber(row?.position_value),
+      nPositions: paperNumber(row?.n_positions),
+      turnoverPct: paperNumber(row?.turnover_pct),
+      cost: paperNumber(row?.cost),
+      retPct: initial > 0 ? (value / initial - 1) * 100 : paperNumber(row?.ret_pct),
+    }];
+  }).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// 持仓明细：带成本价/现价/市值/盈亏，页面才能判断「赚了还是亏了」。
+function asharePositions(rows, equity) {
+  if (!rows || typeof rows !== 'object') return null;
+  const entries = Array.isArray(rows) ? rows.map(row => [null, row]) : Object.entries(rows);
+  return entries.flatMap(([key, row]) => {
+    const code = paperText(row?.code ?? key);
+    if (!code) return [];
+    const shares = paperNumber(row?.shares);
+    const entryPrice = paperNumber(row?.entry_price);
+    const lastPrice = paperNumber(row?.last_price) ?? entryPrice;
+    const marketValue = shares !== null && lastPrice !== null ? shares * lastPrice : null;
+    const costValue = shares !== null && entryPrice !== null ? shares * entryPrice : null;
+    return [{
+      code, symbol: code, name: paperText(row?.name), track: paperText(row?.track),
+      shares, quantity: shares, entryPrice, entryDate: paperText(row?.entry_date),
+      lastPrice, price: lastPrice, side: paperText(row?.side),
+      marketValue, costValue,
+      weightPct: marketValue !== null && equity > 0 ? (100 * marketValue) / equity : null,
+      weight: marketValue !== null && equity > 0 ? (100 * marketValue) / equity : null,
+      pnlAmount: marketValue !== null && costValue !== null ? marketValue - costValue : null,
+      pnlPct: lastPrice !== null && entryPrice ? (lastPrice / entryPrice - 1) * 100 : null,
+      haltBelow: paperNumber(row?.halt_below),
+    }];
+  }).sort((a, b) => (b.marketValue ?? 0) - (a.marketValue ?? 0));
+}
+
+// 成交明细：CSV 里是字符串，state.trades 里是数字，优先用后者。
+function ashareTrades(stateTrades, csvRows) {
+  const source = Array.isArray(stateTrades) && stateTrades.length ? stateTrades : csvRows;
+  if (!Array.isArray(source)) return null;
+  return source.flatMap(row => {
+    const date = paperText(row?.date);
+    const code = paperText(row?.code ?? row?.symbol);
+    if (!date || !code) return [];
+    const shares = paperNumber(row?.shares ?? row?.quantity);
+    const price = paperNumber(row?.price);
+    return [{
+      date, code, symbol: code, name: paperText(row?.name), track: paperText(row?.track),
+      side: paperText(row?.side), shares, quantity: shares, price,
+      amount: paperNumber(row?.amount) ?? (shares !== null && price !== null ? shares * price : null),
+      cost: paperNumber(row?.cost),
+      reason: paperText(row?.reason),
+    }];
+  }).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// 待成交委托：信号日选出的标的，次日开盘执行。原先只写在 report.md 里，页面完全看不到。
+function asharePending(state) {
+  const pending = state?.pending;
+  const items = Array.isArray(pending?.items) ? pending.items : [];
+  const equity = paperNumber(state?.equity_curve?.at?.(-1)?.equity);
+  return {
+    signalDate: paperText(pending?.signal_date),
+    executeOn: '次日开盘',
+    items: items.flatMap(item => {
+      const code = paperText(item?.code);
+      if (!code) return [];
+      const weightPct = paperNumber(item?.weight_pct);
+      return [{
+        code, symbol: code, name: paperText(item?.name), track: paperText(item?.track),
+        score: paperNumber(item?.score), rating: paperText(item?.rating),
+        weightPct,
+        targetAmount: weightPct !== null && equity > 0 ? (weightPct / 100) * equity : null,
+      }];
+    }),
+  };
+}
+
+// 风险与成本口径严格对齐 scripts/paper_ashare.py 的 stats()，避免页面与日报两个数。
+function ashareMetrics(state, points) {
+  const initial = paperNumber(state?.initial_capital);
+  const n = points.length;
+  if (!n || !(initial > 0)) return null;
+  const eq = points.map(point => point.value);
+  const totalRet = eq[n - 1] / initial - 1;
+  const annualized = Math.pow(1 + totalRet, 252 / Math.max(n, 1)) - 1;
+  let peak = -Infinity, trough = 0;
+  for (const value of eq) {
+    peak = Math.max(peak, value);
+    trough = Math.min(trough, value / peak - 1);
+  }
+  const returns = [];
+  for (let i = 1; i < n; i++) if (eq[i - 1] > 0) returns.push(eq[i] / eq[i - 1] - 1);
+  const mean = returns.length ? returns.reduce((sum, r) => sum + r, 0) / returns.length : 0;
+  const variance = returns.length > 1
+    ? returns.reduce((sum, r) => sum + (r - mean) ** 2, 0) / (returns.length - 1) : 0;
+  const volatility = returns.length > 1 ? Math.sqrt(variance) * Math.sqrt(252) : 0;
+  // 稳态口径剔除首日建仓（一次性成本会把年化成本放大数倍），与日报一致。
+  const steady = n > 1 ? points.slice(1) : points;
+  const firstDate = points[0].date;
+  const allTrades = Array.isArray(state?.trades) ? state.trades : [];
+  const steadyTrades = allTrades.filter(row => paperText(row?.date) !== firstDate);
+  const steadyTurnover = steady.reduce((sum, p) => sum + (p.turnoverPct ?? 0), 0) / steady.length;
+  const steadyCost = steadyTrades.reduce((sum, row) => sum + (paperNumber(row?.cost) ?? 0), 0);
+  const ratios = points
+    .filter(p => p.positionValue !== null)
+    .map(p => (p.positionValue / p.value) * 100);
+  const positionRatio = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : 0;
+  return {
+    initialCapital: initial,
+    days: n,
+    equity: eq[n - 1],
+    totalRetPct: totalRet * 100,
+    annRetPct: annualized * 100,
+    mddPct: Math.abs(trough) * 100,
+    currentDrawdownPct: drawdownPercent(eq[n - 1], peak) ?? 0,
+    volPct: volatility * 100,
+    sharpe: volatility > 0 ? annualized / volatility : 0,
+    avgTurnoverPct: points.reduce((sum, p) => sum + (p.turnoverPct ?? 0), 0) / n,
+    steadyTurnoverPct: steadyTurnover,
+    monthlyTurnoverPct: steadyTurnover * 21,
+    steadyCostAnnPct: steady.length ? (steadyCost / steady.length * 252 / initial) * 100 : 0,
+    totalCost: points.reduce((sum, p) => sum + (p.cost ?? 0), 0),
+    avgPositions: points.reduce((sum, p) => sum + (p.nPositions ?? 0), 0) / n,
+    positionRatioPct: positionRatio,
+    cashRatioPct: 100 - positionRatio,
+    tradeCount: allTrades.length,
+    peakEquity: peak,
+    // 样本 < 20 日时年化外推噪声极大，页面应显式标注而不是当真。
+    sampleThin: n < 20,
+  };
+}
+
 app.get('/api/paper/ashare', async (req, res) => {
   const dir = process.env.PAPER_ASHARE_DIR || path.join(paperRoot, 'paper_ashare');
   const remote = await loadRemoteAshareLedger();
   const { state, trades, report } = remote || await readPaperLedger(dir, true);
-  const curve = paperCurve(state?.equity_curve);
+  const points = asharePoints(state);
+  const curve = points.length ? points : paperCurve(state?.equity_curve);
   const equity = curve.at(-1)?.value ?? null;
   const peak = curve.reduce((max, point) => Math.max(max, point.value), paperNumber(state?.initial_capital) ?? 0);
-  const positions = paperPositions(state?.positions)?.map(position => {
-    const { price, quantity, weight } = position;
-    return { ...position, weight: weight ?? (equity > 0 && price !== null && quantity !== null
-      ? (100 * price * quantity) / equity : null) };
-  }) ?? null;
-  const recentTrades = paperTrades(trades?.length ? trades : state?.trades ?? trades);
+  const positions = asharePositions(state?.positions, equity);
+  const recentTrades = ashareTrades(state?.trades, trades);
+  const pending = asharePending(state);
+  const metrics = ashareMetrics(state, curve);
   const available = equity !== null || positions !== null || recentTrades !== null || Boolean(report);
   res.json({
-    available, source: remote ? 'ashare-ledger-remote' : 'ashare-ledger', asOf: curve.at(-1)?.date ?? paperText(state?.last_exec_date),
-    equity, currency: 'CNY', drawdownPct: drawdownPercent(equity, peak), curve, curveLabel: '模拟权益（CNY）',
-    positions, trades: recentTrades, report: report?.slice(0, 60000) ?? null,
+    available, source: remote ? 'ashare-ledger-remote' : 'ashare-ledger',
+    asOf: curve.at(-1)?.date ?? paperText(state?.last_exec_date),
+    signalDate: paperText(state?.last_signal_date) ?? pending.signalDate,
+    execDate: paperText(state?.last_exec_date),
+    equity, currency: 'CNY',
+    drawdownPct: drawdownPercent(equity, peak),
+    drawdownLabel: '当前回撤',
+    cash: paperNumber(state?.cash),
+    initialCapital: paperNumber(state?.initial_capital),
+    curve, curveLabel: '模拟权益（CNY）',
+    metrics, pending,
+    positions, trades: recentTrades,
+    benchmarks: Array.isArray(state?.benchmarks) ? state.benchmarks.slice(-1)[0] ?? null : null,
+    report: report?.slice(0, 60000) ?? null,
     notice: available ? null : '暂无 A 股模拟盘产物。请检查 PAPER_ASHARE_DIR。',
   });
 });
@@ -2064,6 +2270,13 @@ app.get('/api/paper/crypto', async (req, res) => {
     curve: publicCurve.length ? publicCurve : localCurve,
     curveLabel: publicCurve.length ? '公开简报曲线' : '本地引擎权益曲线（含回放口径）',
     positions: publicPositions ?? localPositions, trades: publicTrades ?? localTrades,
+    // 展示口径：数量/名义金额按「预设本金 × 净值指数」换算，非真实账户规模
+    account: publicAvailable && brief?.account ? {
+      assumedCapitalUsd: paperNumber(brief.account.assumed_capital_usd),
+      equityUsd: paperNumber(brief.account.equity_usd),
+      navIndex: paperNumber(brief.account.nav_index),
+      note: paperText(brief.account.note),
+    } : null,
     report: report?.slice(0, 60000) ?? null,
     notice: publicAvailable ? null : localAvailable ? '公开简报暂不可用，显示本地账本。' : '暂无可读取的加密模拟盘简报或本地账本。',
   });
