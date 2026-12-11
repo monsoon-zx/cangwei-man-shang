@@ -1315,10 +1315,19 @@ app.post('/api/settings', async (req, res) => {
 });
 
 // 版本信息
+// uptime_sec / started_at 用于判断 Render 实例有没有真的休眠过：
+// 隔一段时间再请求一次，若 uptime_sec 比两次请求的时间差还小，说明进程被重启过（= 睡着过）。
 app.get('/api/version', (req, res) => {
   let version = 'unknown';
   try { version = fs.readFileSync(path.join(__dirname, 'VERSION'), 'utf8').trim(); } catch(e) {}
-  res.json({ version, name: '仓位满上 TopUp', build_time: new Date().toISOString() });
+  res.json({
+    version,
+    name: '仓位满上 TopUp',
+    build_time: new Date().toISOString(),
+    uptime_sec: Math.round(process.uptime()),
+    started_at: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+    pid: process.pid
+  });
 });
 
 // ========== 期权模块 ==========
