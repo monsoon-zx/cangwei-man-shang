@@ -1,26 +1,72 @@
 {
   "version": "1.0",
   "initial_capital": 1000000.0,
-  "cash": 1000000.0,
-  "positions": {},
-  "last_signal_date": null,
-  "last_exec_date": null,
+  "cash": 405462.76,
+  "positions": {
+    "002194": {
+      "name": "武汉凡谷",
+      "track": "光模块",
+      "shares": 13700,
+      "entry_price": 8.7,
+      "entry_date": "2026-12-11",
+      "halt_below": null,
+      "last_price": 8.67
+    },
+    "002396": {
+      "name": "星网锐捷",
+      "track": "光模块",
+      "shares": 4800,
+      "entry_price": 24.66,
+      "entry_date": "2026-12-11",
+      "halt_below": null,
+      "last_price": 24.09
+    },
+    "002635": {
+      "name": "安洁科技",
+      "track": "消费电子",
+      "shares": 9600,
+      "entry_price": 12.4,
+      "entry_date": "2026-12-11",
+      "halt_below": null,
+      "last_price": 12.64
+    },
+    "002841": {
+      "name": "视源股份",
+      "track": "消费电子",
+      "shares": 2900,
+      "entry_price": 40.84,
+      "entry_date": "2026-12-11",
+      "halt_below": null,
+      "last_price": 41.84
+    },
+    "301308": {
+      "name": "江波龙",
+      "track": "半导体/芯片",
+      "shares": 600,
+      "entry_price": 198.38,
+      "entry_date": "2026-12-11",
+      "halt_below": null,
+      "last_price": 199.15
+    }
+  },
+  "last_signal_date": "2026-12-10",
+  "last_exec_date": "2026-12-11",
   "pending": {
-    "signal_date": "2026-12-10",
+    "signal_date": "2026-12-11",
     "items": [
-      {
-        "code": "301308",
-        "name": "江波龙",
-        "track": "半导体/芯片",
-        "score": 88.24,
-        "rating": "Buy",
-        "weight_pct": 12.0
-      },
       {
         "code": "002635",
         "name": "安洁科技",
         "track": "消费电子",
-        "score": 84.79,
+        "score": 86.58,
+        "rating": "Buy",
+        "weight_pct": 12.0
+      },
+      {
+        "code": "301308",
+        "name": "江波龙",
+        "track": "半导体/芯片",
+        "score": 85.19,
         "rating": "Buy",
         "weight_pct": 12.0
       },
@@ -28,7 +74,7 @@
         "code": "002841",
         "name": "视源股份",
         "track": "消费电子",
-        "score": 83.75,
+        "score": 85.11,
         "rating": "Buy",
         "weight_pct": 12.0
       },
@@ -36,7 +82,7 @@
         "code": "002194",
         "name": "武汉凡谷",
         "track": "光模块",
-        "score": 72.39,
+        "score": 72.86,
         "rating": "Watch",
         "weight_pct": 12.0
       },
@@ -44,7 +90,7 @@
         "code": "002396",
         "name": "星网锐捷",
         "track": "光模块",
-        "score": 66.46,
+        "score": 66.09,
         "rating": "Watch",
         "weight_pct": 12.0
       }
@@ -60,12 +106,103 @@
       "turnover_pct": 0.0,
       "cost": 0.0,
       "ret_pct": 0.0
+    },
+    {
+      "date": "2026-12-11",
+      "equity": 1002043.76,
+      "cash": 405462.76,
+      "position_value": 596581.0,
+      "n_positions": 5,
+      "turnover_pct": 29.67,
+      "cost": 475.24,
+      "ret_pct": 0.204
     }
   ],
-  "benchmarks": [],
-  "trades": [],
-  "run_count": 4,
-  "signals_processed": 0,
+  "benchmarks": [
+    {
+      "date": "2026-12-11",
+      "bm_full_pct": 0.0,
+      "bm_track_pct": 0.0,
+      "bm_sel_ew_pct": 0.0,
+      "n_full": 0,
+      "n_track": 0,
+      "n_sel": 0,
+      "cum_bm_full": 100.0,
+      "cum_bm_track": 100.0,
+      "cum_bm_sel_ew": 100.0
+    }
+  ],
+  "trades": [
+    {
+      "date": "2026-12-11",
+      "code": "002194",
+      "name": "武汉凡谷",
+      "track": "光模块",
+      "side": "buy",
+      "shares": 13700,
+      "price": 8.7,
+      "amount": 119190.0,
+      "cost": 95.35,
+      "reason": "桶Top1 Watch 评分72.4"
+    },
+    {
+      "date": "2026-12-11",
+      "code": "002396",
+      "name": "星网锐捷",
+      "track": "光模块",
+      "side": "buy",
+      "shares": 4800,
+      "price": 24.66,
+      "amount": 118368.0,
+      "cost": 94.69,
+      "reason": "桶Top1 Watch 评分66.5"
+    },
+    {
+      "date": "2026-12-11",
+      "code": "002635",
+      "name": "安洁科技",
+      "track": "消费电子",
+      "side": "buy",
+      "shares": 9600,
+      "price": 12.4,
+      "amount": 119040.0,
+      "cost": 95.23,
+      "reason": "桶Top1 Buy 评分84.8"
+    },
+    {
+      "date": "2026-12-11",
+      "code": "002841",
+      "name": "视源股份",
+      "track": "消费电子",
+      "side": "buy",
+      "shares": 2900,
+      "price": 40.84,
+      "amount": 118436.0,
+      "cost": 94.75,
+      "reason": "桶Top1 Buy 评分83.8"
+    },
+    {
+      "date": "2026-12-11",
+      "code": "301308",
+      "name": "江波龙",
+      "track": "半导体/芯片",
+      "side": "buy",
+      "shares": 600,
+      "price": 198.38,
+      "amount": 119028.0,
+      "cost": 95.22,
+      "reason": "桶Top1 Buy 评分88.2"
+    }
+  ],
+  "run_count": 5,
+  "signals_processed": 1,
   "pool_built_date": "2026-12-09",
-  "first_signal_date": "2026-12-10"
+  "first_signal_date": "2026-12-10",
+  "last_sel_codes": [
+    "002194",
+    "002396",
+    "002635",
+    "002841",
+    "301308"
+  ]
 }
