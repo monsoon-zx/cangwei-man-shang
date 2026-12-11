@@ -39,6 +39,26 @@ const tone = value => (value == null || value === 0 ? NEUTRAL : value > 0 ? UP :
 
 const mono = { fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' };
 
+// 「截至」时间戳统一成 YYYY-MM-DD HH:mm:ss。
+// A 股的 asOf 是交易日（2026-12-10），保持原样；
+// 加密的 asOf 是 ISO 串（2026-12-11T12:05:16+08:00），直接显示太难读。
+// 无时区的串按本地时间解析（替换掉空格），带 Z/+08:00 的交给 Date 换算。
+const fmtAsOf = value => {
+  if (value == null) return null;
+  const s = String(value).trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return s;
+  if (!/[Zz]$|[+-]\d{2}:?\d{2}$/.test(s)) {
+    return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6] || '00'}`;
+  }
+  const d = new Date(s.replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return s;
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+
 const ratingMeta = {
   Buy: { label: '买入', color: UP, bg: 'var(--up-soft)' },
   Watch: { label: '关注', color: 'var(--warn-text)', bg: 'var(--warn-soft)' },
@@ -723,7 +743,7 @@ export function PaperPanel({ market }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
         <Space size={8} wrap style={{ fontSize: 12 }}>
           <Text strong style={{ fontSize: 13 }}>{isAshare ? 'A 股重点赛道模拟盘' : '加密趋势模拟盘'}</Text>
-          {data.asOf ? <Tag style={{ background: 'var(--bg-hover)', color: 'var(--fg-secondary)', ...mono }}>截至 {data.asOf}</Tag> : null}
+          {data.asOf ? <Tag style={{ background: 'var(--bg-hover)', color: 'var(--fg-secondary)', ...mono }}>截至 {fmtAsOf(data.asOf)}</Tag> : null}
           {isAshare && data.metrics?.days ? <Text type="secondary" style={{ fontSize: 11 }}>已交易 {data.metrics.days} 个交易日</Text> : null}
           <Tooltip title={`数据来源：${sourceLabel}，服务端缓存 60 秒`}>
             <Text type="secondary" style={{ fontSize: 11 }}>{sourceLabel}</Text>

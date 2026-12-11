@@ -60,7 +60,7 @@ function PixelLogo({ size = 36 }) {
 }
 
 // 侧边栏菜单内容（桌面Sider和移动端Drawer共用）
-function SidebarContent({ collapsed, onCollapse, onNavigate, currentPath, menuItems, isMobile }) {
+function SidebarContent({ collapsed, onCollapse, onNavigate, currentPath, menuItems, isMobile, appVersion }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: isMobile ? '100%' : '100vh' }}>
       {/* Logo */}
@@ -108,7 +108,7 @@ function SidebarContent({ collapsed, onCollapse, onNavigate, currentPath, menuIt
           onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
         >
           {!collapsed && (
-            <span className="num-mono" style={{ color: '#AEAEB2', letterSpacing: '0.05em' }}>v1.6.0</span>
+            <span className="num-mono" style={{ color: '#AEAEB2', letterSpacing: '0.05em' }}>{appVersion || '—'}</span>
           )}
           {collapsed
             ? <MenuUnfoldOutlined style={{ fontSize: 14 }} />
@@ -186,6 +186,17 @@ function AppShell() {
 
   const ops = useOpsHealth();
 
+  // 侧边栏版本号改为读后端 /api/version（原来硬编码 v1.6.0，早就和实际版本脱节了）
+  const [appVersion, setAppVersion] = useState('');
+  useEffect(() => {
+    let active = true;
+    fetch('/api/version')
+      .then(r => r.json())
+      .then(d => { if (active && d?.version) setAppVersion(d.version); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   const allMenuItems = [
     { key: '/', icon: <DashboardOutlined />, label: '市场总览' },
     { key: '/signals', icon: <ThunderboltOutlined />, label: '价值信号' },
@@ -251,6 +262,7 @@ function AppShell() {
             currentPath={location.pathname}
             menuItems={menuItems}
             isMobile={false}
+            appVersion={appVersion}
           />
         </Sider>
       )}
@@ -274,6 +286,7 @@ function AppShell() {
             currentPath={location.pathname}
             menuItems={menuItems}
             isMobile={true}
+            appVersion={appVersion}
           />
         </Drawer>
       )}
