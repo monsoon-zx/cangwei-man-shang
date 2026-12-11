@@ -2,6 +2,19 @@
 
 ## v1.12.5 (2026-12-11)
 
+### 🧹 清理两个「幽灵函数」调用点（v1.8.0 遗留）
+
+`server.js` 里 **5 处调用了 `calcAllCrowding()` / `calcAllShortSignals()`，但这两个函数全仓库没有任何定义或 import**。
+`git log -S` 追到 **v1.8.0（2026-09-01「删除短线/拥挤度/回测三模块」）把实现删了、调用点全留着**，
+其中 settings 回调处是 `catch(e){}` 连日志都不打，所以三个月来一直是静默 ReferenceError。
+
+- 删掉 5 处幽灵调用（3 处拥挤度 + 2 处短线信号）
+- 删掉 `scripts/crowd-run.js`（它调的 `POST /api/sync/step?step=crowding-batch` 端点也已不存在，且无任何引用）
+- **修正 `server.js:44` 的错误注释**：原来写「同批 cron 的 `crowding_latest` 停在 2026-08-28 是 node-cron 不可靠的铁证」——
+  这是错的。按上面的追查，拥挤度无论 cron 多可靠都不可能更新，「停在 8-28」不能作为 cron 失效的证据。
+
+行为影响：无功能变化（拥挤度前端从未展示，`/api/stocks` 里该字段一直是 `null`）。
+
 ### 🎨 模拟盘页面重做 + 接口补齐结构化数据
 
 原页面只有「权益 / 回撤 / 一张单点图 / 空表格 / 一大坨 Markdown」，

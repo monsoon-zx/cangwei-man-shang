@@ -41,7 +41,9 @@ const app = express();
 app.use(cors());
 // 站点自抓 K 线默认停用（2026-12-10 起改由本机管线直传 POST /api/klines/upload）。
 // 三个原因：① codes 硬取自 stock_pool（约 200 只），覆盖不了 600 只选股池；
-// ② 靠 node-cron，Render 免费实例休眠即停（同批 cron 的 crowding_latest 停在 2026-08-28 是铁证）；
+// ② 靠 node-cron，Render 免费实例休眠即停，盘中/收盘时刻会整段错过；
+//    （注：不要再拿「crowding_latest 停在 2026-08-28」当证据——拥挤度计算模块在 v1.8.0
+//      就被删了、只剩调用点，无论 cron 多可靠都不可能更新，见 v1.12.5 清理记录。）
 // ③ 它写 daily_kline 用 INSERT OR REPLACE，方言层会改写成无条件全列覆盖，
 //    把直传补好的 volume/amount/turnover 抹成 NULL，两条链路并存时直传成果会被随时抹掉。
 // 排障需要临时恢复自抓：设 KLINE_SYNC_LEGACY=1。
@@ -1306,8 +1308,6 @@ app.post('/api/settings', async (req, res) => {
     try {
       console.log('[settings] 设置已变更，更新评分与信号...');
       if (!legacyScoringDisabled) await scoreAllStocks(true, userSettings);
-      try { await calcAllCrowding(); } catch(e) {}
-      try { await calcAllShortSignals(); } catch(e) {}
       console.log('[settings] 更新完成');
     } catch(e) { console.error('[settings] 重新评分失败:', e.message); }
   }, 100);
@@ -2556,7 +2556,7 @@ async function runAutoSync(mode = 'incremental') {
     console.log(`[cron] K线更新: ${klineCount}条`);
 
     if (mode === 'full') {
-      // 全量同步才重算技术指标、评分、短线、拥挤度
+      // 全量同步才重算技术指标、评分
       // 3. 计算技术指标
       const allCodeRows = await dbAll('SELECT DISTINCT code FROM daily_kline');
       const allCodes = allCodeRows.map(r => r.code);
@@ -2579,11 +2579,6 @@ async function runAutoSync(mode = 'incremental') {
         console.log('[cron] 评分完成');
       }
 
-      // 5. 短线信号
-      try { await calcAllShortSignals(); } catch(e) { console.log('[cron] 短线信号失败:', e.message); }
-
-      // 6. 拥挤度
-      try { await calcAllCrowding(); } catch(e) { console.log('[cron] 拥挤度失败:', e.message); }
     } else {
       // 增量同步：只更新行情+K线+快速评分（不重算指标和拥挤度）
       console.log('[cron] 增量模式：跳过技术指标/拥挤度重算');
@@ -2636,8 +2631,6 @@ cron.schedule('0 6 * * 1-5', () => runAutoSync('incremental'), { timezone: 'UTC'
 cron.schedule('30 7 * * 1-5', async () => {
   console.log('[cron] 收盘后同步：K线+行情+评分...');
   await runAutoSync('incremental');
-  // 额外触发拥挤度计算
-  try { await calcAllCrowding(); } catch(e) { console.log('[cron] 拥挤度失败:', e.message); }
 }, { timezone: 'UTC' });
 
 // 防休眠：每10分钟自ping，保持Render免费版不进入休眠
