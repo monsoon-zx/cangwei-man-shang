@@ -28,6 +28,9 @@ CDN 备选（中国大陆更易访问）：把 `https://raw.githubusercontent.co
 - `generated_at`：生成时间（ISO 8601，+08:00）
 - `as_of_bar_utc`：数据截止的 4H K 线（UTC）
 - `data_lag_bars`：本地缓存比数据截止时间领先几根（0 表示无滞后）
+- `strategy`：策略标识。`name` / `version`（当前定稿版本，如 `v4.0`）/
+  `version_from`（该版本在账本里生效的 4H 收盘时刻）/ `tier` / `pairs` / `timeframe` /
+  `cost_model`。跨版本对比业绩时请以 `version_from` 为界切开，不要把不同版本的净值混算
 - `account`：**展示口径**。`assumed_capital_usd`（预设本金 10,000 USDT）、
   `nav_index`、`equity_usd`（= 预设本金 × 净值倍数）。所有 `qty` / `notional_usd`
   都按这个权益换算，**不代表真实账户规模**

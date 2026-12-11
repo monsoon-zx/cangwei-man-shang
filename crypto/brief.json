@@ -1,6 +1,6 @@
 {
  "schema_version": 2,
- "generated_at": "2026-12-11T16:06:06+08:00",
+ "generated_at": "2026-12-11T18:08:51+08:00",
  "as_of_bar_utc": "2026-12-11 04:00:00",
  "data_lag_bars": 0,
  "account": {
@@ -11,8 +11,10 @@
   "note": "数量与名义金额按预设本金 10,000 USDT × 当前净值指数换算，是该口径下的虚拟值，非真实持仓规模"
  },
  "strategy": {
-  "name": "加密趋势策略 v3.4",
-  "tier": "真实成本档 v3.4",
+  "name": "加密趋势策略 v4.0",
+  "version": "v4.0",
+  "version_from": "2026-12-11 04:00:00",
+  "tier": "真实成本档 v4.0",
   "pairs": [
    "ETH",
    "BTC",
@@ -453,11 +455,11 @@
  ],
  "risk": {
   "voltarget_pct": 55.0,
-  "dd_brake_threshold_pct": -20.0,
+  "dd_brake_threshold_pct": -30.0,
   "dd_brake_mult": 0.5,
   "dd_brake_active": false,
-  "high_vol_mult": 0.4,
-  "f_base_pct": 3.0,
+  "high_vol_mult": 0.1,
+  "f_base_pct": 2.0,
   "max_concurrent": 4,
   "same_side_cap": 2,
   "er_gate": 0.45
