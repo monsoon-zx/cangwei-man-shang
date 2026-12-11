@@ -28,20 +28,26 @@ const JOB_STATUS = {
   failed: ['error', '失败'],
 };
 
-// 「2026-12-09 16:31:18」→「今天 16:31」/「昨天 22:00」/「12-07 20:00」
+// 统一成「YYYY-MM-DD HH:mm:ss」（精确到秒，不用「今天 / 昨天」）
+// 输入可能是 `2026-12-11 08:05:01`（本机上报）、`2026-12-11T11:17:00+08:00`（ISO）、
+// `2026-12-11T03:17:00Z`（UTC）—— 都换算成北京时间显示。
+const pad2 = n => String(n).padStart(2, '0');
+
+function fmtAbsDate(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} `
+    + `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
 function fmtWhen(stamp) {
   if (!stamp) return '—';
-  const s = String(stamp).replace('T', ' ').slice(0, 16);
-  const date = s.slice(0, 10);
-  const hm = s.slice(11, 16);
-  const today = new Date();
-  const pad = n => String(n).padStart(2, '0');
-  const todayStr = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
-  const yest = new Date(today.getTime() - 86400000);
-  const yestStr = `${yest.getFullYear()}-${pad(yest.getMonth() + 1)}-${pad(yest.getDate())}`;
-  if (date === todayStr) return `今天 ${hm}`;
-  if (date === yestStr) return `昨天 ${hm}`;
-  return `${date.slice(5)} ${hm}`;
+  const raw = String(stamp).trim();
+  // 纯「YYYY-MM-DD HH:mm[:ss]」无时区 → 按本地（北京）解析，避免被当成 UTC
+  const localized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(raw) ? raw.replace(' ', 'T') : raw;
+  const d = new Date(localized);
+  if (!Number.isNaN(d.getTime())) return fmtAbsDate(d);
+  // 解析不了就按字面量截到秒，至少不掉精度
+  const m = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2}))?/);
+  return m ? `${m[1]} ${m[2]}:${m[3] || '00'}` : raw;
 }
 
 function fmtDuration(sec) {
@@ -174,8 +180,10 @@ function OpsStatusCard() {
         </Tooltip>
       </Space>}
       extra={<Text type="secondary" style={{ fontSize: 12 }}>
-        {stale ? <span style={{ color: '#f04438' }}>上报已过期 {ageMin} 分钟</span>
-          : <>上报于 {ageMin <= 1 ? '刚刚' : `${ageMin} 分钟前`}</>}
+        {stale
+          ? <span style={{ color: '#f04438' }}>上报于 {fmtWhen(data.generated_at)} · 已过期 {ageMin} 分钟</span>
+          : <>上报于 <span style={{ color: '#344054', fontVariantNumeric: 'tabular-nums' }}>{fmtWhen(data.generated_at)}</span>
+            {ageMin <= 1 ? '（刚刚）' : `（${ageMin} 分钟前）`}</>}
       </Text>}
     >
       <Alert
@@ -183,7 +191,7 @@ function OpsStatusCard() {
         showIcon
         style={{ marginBottom: 4 }}
         message={stale
-          ? `本机已 ${ageMin} 分钟没有上报：可能关机、休眠或 launchd 任务未加载`
+          ? `本机自 ${fmtWhen(data.generated_at)} 起已 ${ageMin} 分钟没有上报：可能关机、休眠或 launchd 任务未加载`
           : `${overall.head} · ${data.summary || ''}`}
       />
       {data.stale && <Text type="secondary" style={{ fontSize: 12 }}>（本次为缓存快照，拉取失败：{data.fetch_error}）</Text>}
@@ -252,8 +260,8 @@ function RenderJobsCard() {
             <Space direction="vertical" size={2} style={{ width: '100%' }}>
               <Text type="secondary" style={{ fontSize: 12 }}>{job.timezone}</Text>
               {job.requirements.length > 0 && <Text style={{ fontSize: 12 }}>{job.requirements.join('；')}</Text>}
-              {job.startedAt && <Text style={{ fontSize: 12 }}>开始 {new Date(job.startedAt).toLocaleString()}</Text>}
-              {job.finishedAt && <Text style={{ fontSize: 12 }}>结束 {new Date(job.finishedAt).toLocaleString()}</Text>}
+              {job.startedAt && <Text style={{ fontSize: 12 }}>开始 {fmtWhen(job.startedAt)}</Text>}
+              {job.finishedAt && <Text style={{ fontSize: 12 }}>结束 {fmtWhen(job.finishedAt)}</Text>}
               {!!job.logs.length && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, fontSize: 12 }}>{job.logs.join('\n')}</pre>}
             </Space>
           </Card>
