@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-12T21:51:03+08:00",
- "generated_at_text": "2026-12-12 21:51",
+ "generated_at": "2026-12-12T22:11:10+08:00",
+ "generated_at_text": "2026-12-12 22:11",
  "host": "MacBook (launchd)",
  "overall": "warn",
  "summary": "需留意：A股日更管线、A股重点赛道模拟盘",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-14 20:00",
-   "next_in_min": 2768,
+   "next_in_min": 2748,
    "state": "warn",
    "note": "今日无运行记录（若为节假日可忽略）",
    "last_run": null,
@@ -50,7 +50,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-14 20:45",
-   "next_in_min": 2813,
+   "next_in_min": 2793,
    "state": "warn",
    "note": "今日无运行记录（若为节假日可忽略）",
    "last_run": null,
@@ -82,9 +82,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-13 00:05",
-   "next_in_min": 133,
+   "next_in_min": 113,
    "state": "ok",
-   "note": "上次推进 2026-12-12 20:05:11（1.8 小时前）",
+   "note": "上次推进 2026-12-12 22:00:10（0.2 小时前）",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
@@ -110,7 +110,7 @@
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2026-12-12 08:00:00 · 第 356 轮",
+     "value": "末根 2026-12-12 08:00:00 · 第 357 轮",
      "as_of": "2026-12-12 08:00:00",
      "ok": true
     }
@@ -122,11 +122,26 @@
    "desc": "引擎 → 清单 → 简报 → 算法加密归档",
    "installed": true,
    "schedule": "每天 22:00",
-   "next_run": "2026-12-12 22:00",
-   "next_in_min": 8,
-   "state": "pending",
-   "note": "未到计划时间（每日 22:00 运行）",
-   "last_run": null,
+   "next_run": "2026-12-13 22:00",
+   "next_in_min": 1428,
+   "state": "ok",
+   "note": "全部步骤成功",
+   "last_run": {
+    "state": "ok",
+    "note": "全部步骤成功",
+    "start": "2026-12-12 22:00:00",
+    "end": "2026-12-12 22:00:38",
+    "duration_s": 38,
+    "runs_today": 1,
+    "log_tail": [
+     "· 数据未推进（as_of_bar 与上版一致），跳过提交",
+     "[2026-12-12 22:00:24] 步骤3 退出码=0",
+     "[2026-12-12 22:00:24] 步骤4/4 算法加密归档（publish_algo_encrypted.py）",
+     "· 已归档 53 个文件：明文 247,653B → 密文 247,685B",
+     "✅ 已推送 algo 分支：crypto-algo-2026-12-12.tar.gz.enc　key_id edd77dc4",
+     "[2026-12-12 22:00:38] 步骤4 退出码=0"
+    ]
+   },
    "outputs": [
     {
      "label": "脱敏简报（线上可取）",
