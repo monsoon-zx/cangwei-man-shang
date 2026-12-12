@@ -257,5 +257,12 @@
   "nav_index": 129.19,
   "return_pct": 29.19,
   "drawdown_pct": -2.49
+ },
+ {
+  "date": "2026-12-13",
+  "as_of_bar_utc": "2026-12-12 16:00:00",
+  "nav_index": 129.19,
+  "return_pct": 29.19,
+  "drawdown_pct": -2.49
  }
 ]
