@@ -1,13 +1,13 @@
 {
  "current": {
-  "date": "2026-12-11",
-  "file": "algo/crypto-algo-2026-12-11.tar.gz.enc",
-  "created_at": "2026-12-11T22:01:35+08:00",
+  "date": "2026-12-12",
+  "file": "algo/crypto-algo-2026-12-12.tar.gz.enc",
+  "created_at": "2026-12-12T22:00:27+08:00",
   "file_count": 53,
-  "plain_bytes": 242762,
-  "cipher_bytes": 242794,
-  "plain_sha256": "d237e5c3d10d5405e9f14d7d6ffee867987fc08006f0218854c6f5cfed04e692",
-  "cipher_sha256": "4ff80bb33e99c1280cb86c0313bc6fe191697633c09d5a60d3e50b8bfaf85fbf",
+  "plain_bytes": 247653,
+  "cipher_bytes": 247685,
+  "plain_sha256": "3bf046a007d1afdb12951a2104f8abde54d1d7e5b23b6bebda488f0dcdf60f2c",
+  "cipher_sha256": "247a75ca82bf3ebe09a2c6c6e737a654017c4002fe2c3c3d9a0c8001a820765c",
   "key_id": "edd77dc4"
  },
  "archives": [
@@ -53,6 +53,17 @@
    "cipher_bytes": 242794,
    "plain_sha256": "d237e5c3d10d5405e9f14d7d6ffee867987fc08006f0218854c6f5cfed04e692",
    "cipher_sha256": "4ff80bb33e99c1280cb86c0313bc6fe191697633c09d5a60d3e50b8bfaf85fbf",
+   "key_id": "edd77dc4"
+  },
+  {
+   "date": "2026-12-12",
+   "file": "algo/crypto-algo-2026-12-12.tar.gz.enc",
+   "created_at": "2026-12-12T22:00:27+08:00",
+   "file_count": 53,
+   "plain_bytes": 247653,
+   "cipher_bytes": 247685,
+   "plain_sha256": "3bf046a007d1afdb12951a2104f8abde54d1d7e5b23b6bebda488f0dcdf60f2c",
+   "cipher_sha256": "247a75ca82bf3ebe09a2c6c6e737a654017c4002fe2c3c3d9a0c8001a820765c",
    "key_id": "edd77dc4"
   }
  ]
