@@ -35,15 +35,51 @@ function getLastError() { return lastError; }
 
 
 // 主流币种USDT交易对
+//
+// 币池维护纪律：换符号之前必须先确认该符号的日线还在更新。
+// 下面三个都是踩过的坑 —— 接口一律返回 200，K 线却永久冻结，照旧算分会得到一个
+// 看起来完全正常的分数，而价格是几个月甚至几年前的：
+//   MATICUSDT → 迁 POL（2024-09，K 线停在迁移日）
+//   RNDRUSDT  → 迁 RENDER（2024-07）
+//   TONUSDT   → 僵尸盘（ticker 仍有 4000 笔/日，日线停在 2026-06-30）
+// analyzeSymbol 的 data_ok 会兜住这类符号（标停更、退出排名），但别依赖它兜。
 const HOT_PAIRS = [
   'BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','ADAUSDT',
-  'AVAXUSDT','DOTUSDT','LINKUSDT','MATICUSDT','LTCUSDT','UNIUSDT','ATOMUSDT',
-  'NEARUSDT','APTUSDT','ARBUSDT','OPUSDT','SUIUSDT','SEIUSDT','TONUSDT',
-  'PEPEUSDT','SHIBUSDT','WIFUSDT','FETUSDT','RNDRUSDT','INJUSDT',
+  'AVAXUSDT','DOTUSDT','LINKUSDT','POLUSDT','LTCUSDT','UNIUSDT','ATOMUSDT',
+  'NEARUSDT','APTUSDT','ARBUSDT','OPUSDT','SUIUSDT','SEIUSDT','TRXUSDT',
+  'PEPEUSDT','SHIBUSDT','WIFUSDT','FETUSDT','RENDERUSDT','INJUSDT',
 ];
 
 const SLEEP_MS = 100;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// 数据新鲜度门槛：最后一根「已收盘」K 线距今超过这个时长，就认为该币的数据不再更新。
+// 日线给 36h（容忍周末/时区边界），4H 给 8h（容忍一次拉取延迟）。
+const STALE_DAILY_MS = 36 * 3600 * 1000;
+const STALE_4H_MS = 8 * 3600 * 1000;
+
+// 只保留已收盘的 K 线。binance 的最后一根是进行中的，它的 volume 只累积了一部分，
+// 拿去和「完整日均量」相比会系统性偏低（UTC 上午跑尤其明显），突破也会变成「盘中触及」。
+function closedOnly(klines, now = Date.now()) {
+  return klines.filter(k => k.close_time < now);
+}
+
+// 价格按量级取小数位。原来一律 toFixed(4)，PEPE(3.6e-6)/SHIB(3.2e-6) 这种会被舍成 0。
+function roundPrice(p) {
+  if (!isFinite(p) || p <= 0) return null;
+  if (p >= 1000) return +p.toFixed(2);
+  if (p >= 1) return +p.toFixed(4);
+  if (p >= 0.01) return +p.toFixed(6);
+  return +p.toFixed(10);
+}
+
+// K 线以 UTC 日界切分，所以数据截止时间也按 UTC 显示。
+// 直接用本地时区格式化会显示成「2026-12-14 07:59」，看不出那是 12-13 的日线收盘。
+function fmtUTC(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} UTC`;
+}
 
 /**
  * 获取交易对Ticker(24h行情)
@@ -192,30 +228,55 @@ function calcIndicators(klines) {
 }
 
 /**
- * 单币种综合短线/中长线评分
- * 返回signal: long / short / watch / hold
+ * 单币种技术面条件统计
+ *
+ * 口径约定（改这里之前先读）：
+ * - 所有日线/4H 因子只用**已收盘**的 K 线，不用进行中的那根；
+ * - 实时价用 ticker，与指标口径不同源，所以必须同时返回 data_asof（数据截止时间）；
+ * - 数据停更的币照常出面，但 data_ok=false、退出排名 —— 旧符号（如迁移前的 MATIC/RNDR）
+ *   接口仍返回 200、K 线永久冻结，不校验就会拿两年前的数据算出一个看起来正常的分数；
+ * - 只输出「条件统计」，不输出杠杆、止损止盈、仓位或操作指令。
  */
 async function analyzeSymbol(symbol) {
-  const [ticker, klinesD, klines4H] = await Promise.all([
+  const [ticker, klinesDRaw, klines4HRaw] = await Promise.all([
     getTicker(symbol),
     getKlines(symbol, '1d', 100),
     getKlines(symbol, '4h', 100),
   ]);
+  const now = Date.now();
+  // 最后一根是进行中的 bar：只累积了部分成交量和未定收盘价。混进指标会系统性偏移。
+  const klinesD = closedOnly(klinesDRaw, now);
+  const klines4H = closedOnly(klines4HRaw, now);
   if (!ticker || klinesD.length < 60) return null;
 
+  const lastD = klinesD[klinesD.length - 1];
+  const daysStale = (now - lastD.close_time) / 86400000;
+  const dataOk = daysStale * 86400000 <= STALE_DAILY_MS;
+
+  const dataIssues = [];
+  if (!dataOk) dataIssues.push(`日线最后一根停在 ${fmtUTC(lastD.close_time).slice(0, 10)}（停更 ${Math.floor(daysStale)} 天）`);
+  if (klines4H.length === 0) {
+    dataIssues.push('4H 无已收盘数据，4H 因子未计入');
+  } else {
+    const h4Stale = (now - klines4H[klines4H.length - 1].close_time) / 3600000;
+    if (h4Stale * 3600000 > STALE_4H_MS) dataIssues.push(`4H 停更 ${Math.floor(h4Stale)} 小时`);
+    else if (klines4H.length < 60) dataIssues.push('4H 不足 60 根，4H 因子未计入');
+  }
+
   const ind = calcIndicators(klinesD);
-  const latest = klinesD[klinesD.length - 1];
-  const prev = klinesD[klinesD.length - 2];
-  const score = { total: 50, long: 0, short: 0, reasons: [], risks: [] };
+  const latest = lastD;
+  const score = { total: 50, bull: 0, bear: 0, bull_conditions: [], bear_conditions: [] };
+  // 当日 bar 自身的涨跌幅，和日线因子同口径（ticker.pct_change 是滚动 24h，另算）
+  const barPct = latest.open > 0 ? (latest.close / latest.open - 1) * 100 : 0;
 
   // === 趋势判断 ===
   if (ind.sma5 && ind.sma20 && ind.sma60) {
     if (ind.sma5 > ind.sma20 && ind.sma20 > ind.sma60) {
-      score.long += 15;
-      score.reasons.push('均线多头排列（日）');
+      score.bull += 15;
+      score.bull_conditions.push('均线多头排列（日）');
     } else if (ind.sma5 < ind.sma20 && ind.sma20 < ind.sma60) {
-      score.short += 15;
-      score.risks.push('均线空头排列（日）');
+      score.bear += 15;
+      score.bear_conditions.push('均线空头排列（日）');
     }
   }
 
@@ -223,118 +284,102 @@ async function analyzeSymbol(symbol) {
   if (klines4H.length >= 60) {
     const ind4h = calcIndicators(klines4H);
     if (ind4h.sma5 && ind4h.sma20 && ind4h.sma5 > ind4h.sma20) {
-      score.long += 8;
-      score.reasons.push('4H均线多头');
+      score.bull += 8;
+      score.bull_conditions.push('4H均线多头');
     } else if (ind4h.sma5 && ind4h.sma20 && ind4h.sma5 < ind4h.sma20) {
-      score.short += 8;
-      score.risks.push('4H均线空头');
+      score.bear += 8;
+      score.bear_conditions.push('4H均线空头');
     }
   }
 
   // === MACD ===
+  // 只比当根 DIF 与 DEA，说明不了「刚金叉/刚死叉」，条件文本按实际含义写。
   if (ind.macd_dif != null && ind.macd_dea != null && ind.macd_dif > ind.macd_dea) {
-    score.long += 8;
-    score.reasons.push('MACD多头（日）');
-  } else if (ind.macd_dif != null && ind.macd_dif < ind.macd_dea) {
-    score.short += 8;
-    score.risks.push('MACD空头（日）');
+    score.bull += 8;
+    score.bull_conditions.push(ind.macd_dif > 0 ? 'MACD 零轴上多头' : 'MACD 零轴下金叉');
+  } else if (ind.macd_dif != null && ind.macd_dea != null && ind.macd_dif < ind.macd_dea) {
+    score.bear += 8;
+    score.bear_conditions.push(ind.macd_dif < 0 ? 'MACD 零轴下空头' : 'MACD 零轴上死叉');
   }
 
   // === RSI ===
+  // 显示保留一位小数：判定用原值、显示用取整会出现「RSI超卖(30)」这种自相矛盾的标签。
   if (ind.rsi14 != null) {
-    if (ind.rsi14 < 30) { score.long += 12; score.reasons.push(`RSI超卖(${ind.rsi14.toFixed(0)})`); }
-    else if (ind.rsi14 > 75) { score.short += 12; score.risks.push(`RSI超买(${ind.rsi14.toFixed(0)})`); }
-    else if (ind.rsi14 > 50 && ind.rsi14 < 65) { score.long += 4; score.reasons.push(`RSI偏强(${ind.rsi14.toFixed(0)})`); }
+    const r = ind.rsi14.toFixed(1);
+    if (ind.rsi14 < 30) { score.bull += 12; score.bull_conditions.push(`RSI超卖(${r})`); }
+    else if (ind.rsi14 > 75) { score.bear += 12; score.bear_conditions.push(`RSI超买(${r})`); }
+    else if (ind.rsi14 > 50 && ind.rsi14 < 65) { score.bull += 4; score.bull_conditions.push(`RSI偏强(${r})`); }
   }
 
-  // === 突破 ===
+  // === 突破（已收盘收盘价 vs 已收盘的前 20 根，附加条件用同一根 bar 的涨幅）===
   const high20 = Math.max(...klinesD.slice(-21,-1).map(k=>k.high));
-  if (latest.close > high20 && ticker.pct_change > 2) {
-    score.long += 10;
-    score.reasons.push('突破20日新高');
+  if (latest.close > high20 && barPct > 2) {
+    score.bull += 10;
+    score.bull_conditions.push('收盘突破20日新高');
   }
   const low20 = Math.min(...klinesD.slice(-21,-1).map(k=>k.low));
-  if (latest.close < low20 && ticker.pct_change < -3) {
-    score.short += 10;
-    score.risks.push('跌破20日新低');
+  if (latest.close < low20 && barPct < -3) {
+    score.bear += 10;
+    score.bear_conditions.push('收盘跌破20日新低');
   }
 
-  // === 成交量 ===
-  if (ind.vol_ma20) {
-    const volRatio = latest.volume / ind.vol_ma20;
-    if (volRatio > 2 && ticker.pct_change > 3) { score.long += 8; score.reasons.push(`放量上涨(量比${volRatio.toFixed(1)})`); }
-    else if (volRatio > 2 && ticker.pct_change < -5) { score.short += 8; score.risks.push(`放量下跌(量比${volRatio.toFixed(1)})`); }
+  // === 成交量（分母不含 latest 自己，两边都是已收盘的完整日线）===
+  const volPrev20 = klinesD.slice(-21, -1).map(k => k.volume);
+  if (volPrev20.length >= 20) {
+    const volAvg20 = volPrev20.reduce((a,b)=>a+b,0) / volPrev20.length;
+    const volRatio = volAvg20 > 0 ? latest.volume / volAvg20 : null;
+    if (volRatio && volRatio > 2 && barPct > 3) { score.bull += 8; score.bull_conditions.push(`放量上涨(量比${volRatio.toFixed(1)})`); }
+    else if (volRatio && volRatio > 2 && barPct < -5) { score.bear += 8; score.bear_conditions.push(`放量下跌(量比${volRatio.toFixed(1)})`); }
   }
 
   // === BOLL ===
-  if (ind.boll_upper && latest.close > ind.boll_upper) { score.short += 5; score.risks.push('突破BOLL上轨（超买）'); }
-  if (ind.boll_lower && latest.close < ind.boll_lower) { score.long += 5; score.reasons.push('跌破BOLL下轨（超卖）'); }
+  if (ind.boll_upper && latest.close > ind.boll_upper) { score.bear += 5; score.bear_conditions.push('突破BOLL上轨（超买）'); }
+  if (ind.boll_lower && latest.close < ind.boll_lower) { score.bull += 5; score.bull_conditions.push('跌破BOLL下轨（超卖）'); }
 
-  // === 24h涨跌幅极端值 ===
-  if (ticker.pct_change > 10) { score.short += 8; score.risks.push(`24h涨${ticker.pct_change.toFixed(1)}%（过热）`); }
-  if (ticker.pct_change < -10) { score.long += 6; score.reasons.push(`24h跌${ticker.pct_change.toFixed(1)}%（恐慌）`); }
+  // === 24h涨跌幅极端值（滚动 24h 窗口，与日线不同源，条件文本里写明 24h）===
+  if (ticker.pct_change > 10) { score.bear += 8; score.bear_conditions.push(`24h涨${ticker.pct_change.toFixed(1)}%（过热）`); }
+  if (ticker.pct_change < -10) { score.bull += 6; score.bull_conditions.push(`24h跌${ticker.pct_change.toFixed(1)}%（恐慌）`); }
 
   // 计算综合方向
-  score.total = 50 + score.long - score.short;
+  score.total = 50 + score.bull - score.bear;
   score.total = Math.max(0, Math.min(100, score.total));
 
-  let signal = 'hold';
-  let action = '观望';
-  let leverage = 0;
-  let stopLossPct = 5;
-  let targetPct = 12;
-  let isShort = false;
-  if (score.total >= 72) {
-    signal = 'long';
-    action = '做多';
-    leverage = 3;
-    stopLossPct = 5;
-    targetPct = 12;
-  } else if (score.total <= 28) {
-    signal = 'short';
-    action = '做空/回避';
-    leverage = 2;
-    isShort = true;
-    stopLossPct = 5;
-    targetPct = 12;
-  } else if (score.total >= 60) {
-    signal = 'watch_long';
-    action = '关注做多';
-  } else if (score.total <= 40) {
-    signal = 'watch_short';
-    action = '关注做空';
-  }
+  // 档位只描述技术面条件的偏向，不含操作指令。阈值沿用原值，方便和历史快照对照。
+  let signal;
+  if (score.total >= 72) signal = 'strong_bull';
+  else if (score.total >= 60) signal = 'bull';
+  else if (score.total >= 41) signal = 'neutral';
+  else if (score.total >= 29) signal = 'bear';
+  else signal = 'strong_bear';
 
   return {
     symbol: ticker.name,
     pair: symbol,
-    price: ticker.price,
+    price: ticker.price,                       // 实时价（ticker）
+    bar_close: roundPrice(latest.close),       // 最后一根已收盘日线
     pct_24h: ticker.pct_change,
     volume_24h: ticker.quote_volume,
     score: Math.round(score.total),
-    long_score: score.long,
-    short_score: score.short,
+    bull_score: score.bull,
+    bear_score: score.bear,
     signal,
-    action,
-    leverage,
-    stop_loss: isShort
-      ? +(ticker.price * (1 + stopLossPct/100)).toFixed(4)   // 做空止损在上方
-      : +(ticker.price * (1 - stopLossPct/100)).toFixed(4),  // 做多止损在下方
-    target: isShort
-      ? +(ticker.price * (1 - targetPct/100)).toFixed(4)     // 做空止盈在下方
-      : +(ticker.price * (1 + targetPct/100)).toFixed(4),    // 做多止盈在上方
-    reasons: score.reasons.slice(0,5),
-    risks: score.risks.slice(0,5),
-    rsi: ind.rsi14 ? +ind.rsi14.toFixed(0) : null,
-    macd: ind.macd_dif ? +ind.macd_dif.toFixed(4) : null,
-    sma20: ind.sma20,
-    sma60: ind.sma60,
-    updated_at: dayjs().format('YYYY-MM-DD HH:mm'),
+    bull_conditions: score.bull_conditions,
+    bear_conditions: score.bear_conditions,
+    rsi: ind.rsi14 != null ? +ind.rsi14.toFixed(1) : null,
+    macd: ind.macd_dif != null ? +ind.macd_dif.toFixed(6) : null,
+    sma20: roundPrice(ind.sma20),
+    sma60: roundPrice(ind.sma60),
+    data_asof: fmtUTC(lastD.close_time),
+    data_ok: dataOk,
+    data_issues: dataIssues,
+    computed_at: dayjs().format('YYYY-MM-DD HH:mm'),
   };
 }
 
 /**
  * 分析所有主流币
+ * 排序：数据正常的在前，正常内部按偏离中性的幅度降序；数据停更的沉底 ——
+ * 否则一个停更两年的币会凭过期行情排到最前面（改之前 RNDR 就是这么拿到 70 分并列最高）。
  */
 async function analyzeAll() {
   const results = [];
@@ -345,11 +390,14 @@ async function analyzeAll() {
     } catch(e) {}
     await sleep(150);
   }
-  return results.sort((a,b) => Math.abs(50-b.score) - Math.abs(50-a.score));
+  return results.sort((a, b) => {
+    if (a.data_ok !== b.data_ok) return a.data_ok ? -1 : 1;
+    return Math.abs(50 - b.score) - Math.abs(50 - a.score);
+  });
 }
 
 module.exports = {
   getTicker, getAllTickers, getKlines, calcIndicators,
   analyzeSymbol, analyzeAll, HOT_PAIRS,
-  BINANCE_BASE, getLastError,
+  BINANCE_BASE, getLastError, roundPrice, closedOnly,
 };

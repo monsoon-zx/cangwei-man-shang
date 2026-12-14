@@ -1175,7 +1175,14 @@ app.get('/api/crypto/market', async (req, res) => {
       await new Promise(r=>setTimeout(r,80));
     }
     const PRIORITY = ['BTC', 'ETH', 'SOL'];
-    results.sort((a,b) => { const aIdx = PRIORITY.indexOf(a.symbol); const bIdx = PRIORITY.indexOf(b.symbol); if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx; if (aIdx !== -1) return -1; if (bIdx !== -1) return 1; return Math.abs(50-b.score) - Math.abs(50-a.score); });
+    // 数据停更的一律沉底（它们的分数来自过期行情，不该参与任何排序）
+    results.sort((a,b) => {
+      if (!!a.data_ok !== !!b.data_ok) return a.data_ok ? -1 : 1;
+      const aIdx = PRIORITY.indexOf(a.symbol); const bIdx = PRIORITY.indexOf(b.symbol);
+      if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx;
+      if (aIdx !== -1) return -1; if (bIdx !== -1) return 1;
+      return Math.abs(50-b.score) - Math.abs(50-a.score);
+    });
     // 一个都没成 → 上游把异常吞成了 null，这里必须报出原因，否则前端只能显示「暂无数据」
     if (results.length === 0) {
       const err = binance.getLastError();
@@ -1195,8 +1202,10 @@ app.get('/api/crypto/ticker/:symbol', async (req, res) => {
   try {
     const t = await binance.getTicker(req.params.symbol.toUpperCase()+'USDT');
     const klines = await binance.getKlines(req.params.symbol.toUpperCase()+'USDT','1d',100);
-    const ind = binance.calcIndicators(klines);
-    res.json({ticker: t, indicators: ind, klines: klines.slice(-60)});
+    // 指标只用已收盘 K 线，与 /api/crypto/market 同口径
+    const closed = binance.closedOnly(klines);
+    const ind = binance.calcIndicators(closed);
+    res.json({ticker: t, indicators: ind, klines: closed.slice(-60)});
   } catch(e) { res.status(500).json({error: e.message}); }
 });
 

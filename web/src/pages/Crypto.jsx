@@ -10,12 +10,14 @@ import {
 
 const { Title, Text } = Typography;
 
+// 档位只描述「技术面条件偏哪边」，不是操作建议。
+// 原来的「做多 / 做空 / 关注做多」是把一组未回测的加权和包装成了指令，已改掉。
 const signalMeta = {
-  long:        { label: '做多', color: 'var(--down)', bg: 'var(--down-soft)', icon: <ArrowUpOutlined/>, tip: '看多，可开多单' },
-  watch_long:  { label: '偏多', color: '#73d13d', bg: 'var(--down-soft)', icon: <RiseOutlined style={{fontSize:12}}/>, tip: '偏强，等待入场' },
-  hold:        { label: '观望', color: '#8c8c8c', bg: '#FAFAFA', icon: null, tip: '方向不明' },
-  watch_short: { label: '偏空', color: '#ff7a45', bg: 'var(--warn-soft)', icon: <FallOutlined style={{fontSize:12}}/>, tip: '偏弱，等待做空' },
-  short:       { label: '做空', color: 'var(--up)', bg: 'var(--up-soft)', icon: <ArrowDownOutlined/>, tip: '看空，可开空单' },
+  strong_bull: { label: '强偏多', color: 'var(--down)', bg: 'var(--down-soft)', icon: <ArrowUpOutlined/>, tip: '偏多条件明显占优' },
+  bull:        { label: '偏多',   color: '#73d13d',       bg: 'var(--down-soft)', icon: <RiseOutlined style={{fontSize:12}}/>, tip: '偏多条件略占优' },
+  neutral:     { label: '中性',   color: '#8c8c8c',       bg: '#FAFAFA',          icon: null, tip: '两侧条件接近抵消' },
+  bear:        { label: '偏空',   color: '#ff7a45',       bg: 'var(--warn-soft)', icon: <FallOutlined style={{fontSize:12}}/>, tip: '偏空条件略占优' },
+  strong_bear: { label: '强偏空', color: 'var(--up)',     bg: 'var(--up-soft)',   icon: <ArrowDownOutlined/>, tip: '偏空条件明显占优' },
 };
 
 const coinColor = {
@@ -28,7 +30,9 @@ function formatPrice(p) {
   if (p >= 1000) return '$' + p.toLocaleString(undefined, {maximumFractionDigits: 2});
   if (p >= 1) return '$' + p.toFixed(2);
   if (p >= 0.01) return '$' + p.toFixed(4);
-  return '$' + p.toFixed(6);
+  // PEPE(3.6e-6)/SHIB(3.2e-6) 这种：fixed(6) 会舍成 $0.000004，等于丢掉有效数字
+  if (p >= 0.0001) return '$' + p.toFixed(6);
+  return '$' + p.toFixed(10).replace(/0+$/, '');
 }
 
 function formatVolume(v) {
@@ -86,9 +90,12 @@ export default function Crypto() {
     return () => { if (esRef.current) esRef.current.close(); };
   }, []);
 
-  const longCount = data.filter(d => d.signal === 'long').length;
-  const shortCount = data.filter(d => d.signal === 'short').length;
-  const marketBias = data.length > 0 ? Math.round(data.reduce((a,b)=>a+b.score-50,0)/data.length) : 0;
+  // 数据停更的币不参与任何统计（它们的分数来自过期行情）
+  const fresh = data.filter(d => d.data_ok !== false);
+  const staleList = data.filter(d => d.data_ok === false);
+  const bullCount = fresh.filter(d => d.signal === 'strong_bull' || d.signal === 'bull').length;
+  const bearCount = fresh.filter(d => d.signal === 'strong_bear' || d.signal === 'bear').length;
+  const marketBias = fresh.length > 0 ? Math.round(fresh.reduce((a,b)=>a+b.score-50,0)/fresh.length) : 0;
 
   const columns = [
     {
@@ -115,9 +122,9 @@ export default function Crypto() {
     {
       title: '现价',
       dataIndex: 'price',
-      width: 110,
+      width: 132,
       align: 'right',
-      render: v => <Text strong>{formatPrice(v)}</Text>,
+      render: v => <Text strong style={{ whiteSpace: 'nowrap', fontSize: 13 }}>{formatPrice(v)}</Text>,
       sorter: (a,b) => a.price - b.price,
     },
     {
@@ -141,27 +148,25 @@ export default function Crypto() {
       sorter: (a,b) => a.volume_24h - b.volume_24h,
     },
     {
-      title: '量化评分',
-      dataIndex: 'score',
-      width: 130,
+      // 原来这里是「量化评分」+ 进度条 + 可排序。那套权重没有依据、也没回测过，
+      // 做成可排序的分数等于引导用户按它挑币（27 个币里 75 对同分、其中 55 对改权重也分不开）。
+      // 改成直接展示两边各有几条条件成立，把判断留给用户。
+      title: '多空条件',
+      width: 120,
       align: 'center',
-      sorter: (a,b) => a.score - b.score,
-      render: v => (
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 16,
-            color: v >= 65 ? 'var(--down)' : v <= 35 ? 'var(--up)' : '#8c8c8c' }}>{v}</div>
-          <Progress percent={Math.max(0,v)} showInfo={false}
-            strokeColor={v >= 65 ? 'var(--down)' : v <= 35 ? 'var(--up)' : '#d9d9d9'}
-            size="small" style={{ width: 90, margin: '2px auto 0' }}/>
-        </div>
+      render: (_, r) => (
+        <Space size={4} direction="vertical" style={{ fontSize: 12, lineHeight: 1.5 }}>
+          <span style={{ color: 'var(--down)', fontWeight: 600 }}>偏多 {r.bull_score > 0 ? `${(r.bull_conditions||[]).length} 项` : '—'}</span>
+          <span style={{ color: 'var(--up)', fontWeight: 600 }}>偏空 {r.bear_score > 0 ? `${(r.bear_conditions||[]).length} 项` : '—'}</span>
+        </Space>
       ),
     },
     {
-      title: '信号',
+      title: '条件偏向',
       dataIndex: 'signal',
       width: 110,
       align: 'center',
-      render: s => signalMeta[s] ? (
+      render: (s) => signalMeta[s] ? (
         <Tooltip title={signalMeta[s].tip}>
           <Tag color={signalMeta[s].color} style={{margin:0}}>
             {signalMeta[s].icon} {signalMeta[s].label}
@@ -172,36 +177,47 @@ export default function Crypto() {
       onFilter: (v, r) => r.signal === v,
     },
     {
-      title: '杠杆建议',
-      dataIndex: 'leverage',
-      width: 90,
-      align: 'center',
-      render: (v, r) => v > 0 ? <Tag color="gold">×{v}x</Tag> : '-',
+      title: '技术面条件',
+      render: (_, r) => {
+        const bull = r.bull_conditions || [];
+        const bear = r.bear_conditions || [];
+        if (!bull.length && !bear.length) return <Text type="secondary" style={{fontSize:11}}>无</Text>;
+        return (
+          <Space size={[4,4]} wrap>
+            {bull.map((c,i)=>(
+              <Tag key={'b'+i} color="green" style={{margin:0,fontSize:11}}>{c}</Tag>
+            ))}
+            {bear.map((c,i)=>(
+              <Tag key={'s'+i} color="red" style={{margin:0,fontSize:11}}>{c}</Tag>
+            ))}
+          </Space>
+        );
+      },
     },
     {
-      title: '理由',
-      dataIndex: 'reasons',
-      render: (reasons, r) => (
-        <Space size={[4,4]} wrap>
-          {(reasons||[]).map((rs,i)=>(
-            <Tag key={i} color="green" style={{margin:0,fontSize:11}}>{rs}</Tag>
-          ))}
-          {(r.risks||[]).slice(0,2).map((rs,i)=>(
-            <Tag key={'r'+i} color="red" style={{margin:0,fontSize:11}}><WarningOutlined style={{color:'var(--warn)',fontSize:12,marginRight:2}}/>{rs}</Tag>
-          ))}
-        </Space>
-      ),
-    },
-    {
-      title: '止损/止盈',
-      width: 180,
+      // 数据新鲜度单列出来。原来 updated_at 写的是「计算时间」，所以一个 K 线停在
+      // 两年前的币，更新时间看起来和 BTC 一样新，问题完全不自暴。
+      title: '数据截止',
+      dataIndex: 'data_asof',
+      width: 118,
       align: 'center',
-      render: (_, r) => r.leverage > 0 ? (
-        <Space size={8} direction="vertical" style={{fontSize:12}}>
-          <Text type="danger">止损 {formatPrice(r.stop_loss)}</Text>
-          <Text type="success">目标 {formatPrice(r.target)}</Text>
-        </Space>
-      ) : '-',
+      render: (v, r) => {
+        const bad = r.data_ok === false;
+        const issues = r.data_issues || [];
+        const day = (v || '').slice(0, 10);   // 完整时间放 tooltip，列里只留日期
+        return (
+          <Tooltip title={issues.length ? issues.join('；') : `两周期数据均为最新已收盘 K 线（${v}）`}>
+            <div style={{ fontSize: 11, lineHeight: 1.4 }}>
+              <div style={{ color: bad ? 'var(--up)' : '#8c8c8c', fontWeight: bad ? 600 : 400 }}>
+                {bad ? '⚠ ' : ''}{day || '-'}
+              </div>
+              <div style={{ color: bad ? 'var(--up)' : '#bfbfbf', fontSize: 10 }}>
+                {bad ? (issues[0] || '数据停更') : 'UTC 日线'}
+              </div>
+            </div>
+          </Tooltip>
+        );
+      },
     },
   ];
 
@@ -213,10 +229,10 @@ export default function Crypto() {
         <div>
           <Title level={4} style={{ margin: 0, fontWeight: 700 }}>
             <DollarCircleOutlined style={{ color:'#f7931a' }}/> 加密货币
-            <Tag color="orange" style={{ marginLeft: 8, fontWeight:'normal' }}>量化择时</Tag>
+            <Tag color="orange" style={{ marginLeft: 8, fontWeight:'normal' }}>技术面快照</Tag>
           </Title>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            币安现货行情 · 基于均线/MACD/RSI/BOLL/量价多因子评分 · 日内-波段参考
+            币安现货行情 · 均线/MACD/RSI/BOLL/量价条件统计 · <Text type="warning" style={{fontSize:12}}>未回测，不构成交易建议</Text>
           </Text>
         </div>
         <Button icon={loading ? <Spin size="small"/> : <ReloadOutlined/>} onClick={loadData} loading={loading}>
@@ -225,18 +241,38 @@ export default function Crypto() {
       </div>
 
       <Alert
-        type="warning" showIcon
-        message="高风险提示"
-        description="加密货币7×24小时交易，波动剧烈。本模块信号仅供参考，高杠杆交易风险极高，建议严格止损，不超过3x杠杆，单笔不超过总资金5%。"
+        type="info" showIcon
+        message="这是技术指标快照，不是策略信号"
+        description="本页只统计「哪些技术条件成立」，条件权重未经参数检验，也没有回测和样本外验证。它不能用来判断涨跌，也不含杠杆、仓位、止损止盈建议。真正在跑的加密策略见「模拟盘」页（V4.0.1，四币 4H，走步校准）。"
         style={{ marginBottom: 16 }}
       />
 
-      {/* 市场偏见 */}
+      {staleList.length > 0 && (
+        <Alert
+          type="warning" showIcon
+          style={{ marginBottom: 16 }}
+          message={`${staleList.length} 个币的行情数据已停止更新，已退出统计与排名`}
+          description={(
+            <div style={{ fontSize: 12, lineHeight: 1.7 }}>
+              {staleList.map(r => (
+                <div key={r.pair}>
+                  <b>{r.symbol}</b>：{r.data_asof} · {(r.data_issues||[]).join('；')}
+                </div>
+              ))}
+              <div style={{ marginTop: 4, color: '#8c8c8c' }}>
+                通常是对应资产换了交易符号（如 MATIC→POL、RNDR→RENDER），旧符号接口仍返回但 K 线已冻结。
+              </div>
+            </div>
+          )}
+        />
+      )}
+
+      {/* 整体条件分布 */}
       <Row gutter={16} style={{ marginBottom: 16 }}>
         <Col span={8}>
-          <Card size="small" bodyStyle={{ padding: '16px 20px', background: longCount > shortCount ? 'var(--down-soft)' : (shortCount>longCount?'var(--up-soft)':'#FAFAFA') }}>
+          <Card size="small" bodyStyle={{ padding: '16px 20px', background: bullCount > bearCount ? 'var(--down-soft)' : (bearCount>bullCount?'var(--up-soft)':'#FAFAFA') }}>
             <Statistic
-              title="市场情绪"
+              title="整体条件偏向"
               value={marketBias > 10 ? '偏多' : marketBias < -10 ? '偏空' : '中性'}
               valueStyle={{
                 color: marketBias > 10 ? 'var(--down)' : marketBias < -10 ? 'var(--up)' : '#8c8c8c',
@@ -248,8 +284,8 @@ export default function Crypto() {
         <Col span={8}>
           <Card size="small" bodyStyle={{ padding: '16px 20px', background:'var(--down-soft)' }}>
             <Statistic
-              title="做多信号"
-              value={longCount}
+              title="偏多（含强偏多）"
+              value={bullCount}
               suffix="个"
               prefix={<RocketOutlined style={{color:'var(--down)'}}/>}
               valueStyle={{ color:'var(--down)', fontSize:28, fontWeight:700 }}
@@ -259,8 +295,8 @@ export default function Crypto() {
         <Col span={8}>
           <Card size="small" bodyStyle={{ padding: '16px 20px', background:'var(--up-soft)' }}>
             <Statistic
-              title="做空/回避信号"
-              value={shortCount}
+              title="偏空（含强偏空）"
+              value={bearCount}
               suffix="个"
               prefix={<WarningOutlined style={{color:'var(--up)'}}/>}
               valueStyle={{ color:'var(--up)', fontSize:28, fontWeight:700 }}
@@ -307,22 +343,27 @@ export default function Crypto() {
           size="middle"
           scroll={{ x: 1100 }}
           pagination={{ pageSize: 20, showSizeChanger: false }}
-          rowClassName={(r) => r.signal === 'long' ? 'row-long' : (r.signal==='short'?'row-short':'')}
+          rowClassName={(r) => r.data_ok === false ? 'row-stale'
+            : (r.signal === 'strong_bull' || r.signal === 'bull') ? 'row-bull'
+            : (r.signal === 'strong_bear' || r.signal === 'bear') ? 'row-bear' : ''}
           locale={{ emptyText: loading ? '正在加载数据...' : (sourceError ? '行情源不可用（见上方说明）' : '暂无数据') }}
         />
       </Card>
 
       {lastUpdate && (
         <div style={{ textAlign:'right', marginTop:8, fontSize:11, color:'#999' }}>
-          最后更新: {lastUpdate} · 数据来源: Binance
+          分析于 {lastUpdate}
+          {data.length > 0 && data[0].data_asof ? ` · 日线数据截止 ${data[0].data_asof}` : ''}
+          {' · 数据来源 Binance（仅用已收盘 K 线）'}
         </div>
       )}
 
       <style>{`
-        .row-long { background:#f6ffed44 !important; }
-        .row-long:hover td { background:#f6ffed99 !important; }
-        .row-short { background:#fff1f044 !important; }
-        .row-short:hover td { background:#fff1f099 !important; }
+        .row-bull { background:#f6ffed44 !important; }
+        .row-bull:hover td { background:#f6ffed99 !important; }
+        .row-bear { background:#fff1f044 !important; }
+        .row-bear:hover td { background:#fff1f099 !important; }
+        .row-stale td { opacity: .55; }
       `}</style>
     </div>
   );
