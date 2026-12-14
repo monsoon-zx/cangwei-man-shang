@@ -4,6 +4,7 @@ import { ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
+import { initVersionSync } from './version';
 import 'antd/dist/reset.css';
 
 // 全局样式覆盖
@@ -198,33 +199,10 @@ style.textContent = `
 `;
 document.head.appendChild(style);
 
-// 版本检测
-const APP_VERSION = 'v1.4.0';
-const lastVersion = localStorage.getItem('cwms_app_version');
-if (lastVersion && lastVersion !== APP_VERSION) {
-  localStorage.setItem('cwms_app_version', APP_VERSION);
-  if (lastVersion < 'v1.1.0') {
-    const toRemove = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('cwms_users') || k === 'cwms_current_user') toRemove.push(k);
-    }
-    toRemove.forEach(k => localStorage.removeItem(k));
-  }
-  window.location.reload();
-} else {
-  localStorage.setItem('cwms_app_version', APP_VERSION);
-}
-setInterval(async () => {
-  try {
-    const r = await fetch('/api/version', { cache: 'no-store' });
-    const d = await r.json();
-    if (d.version && d.version !== APP_VERSION && d.version !== localStorage.getItem('cwms_app_version')) {
-      localStorage.setItem('cwms_app_version', d.version);
-      window.location.reload();
-    }
-  } catch(e) {}
-}, 5 * 60 * 1000);
+// 版本同步：发现新版本只预取资源，等页面切到后台才静默切换（详见 ./version.js）。
+// 原实现把版本号写死在这里（v1.4.0），又与 localStorage 标记互相覆盖，造成每 5 分钟
+// 整页刷新 —— 那段已删，版本号改由 vite 从仓库根 VERSION 注入 __APP_VERSION__。
+initVersionSync();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

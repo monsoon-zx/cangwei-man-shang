@@ -1,6 +1,6 @@
 {
   "name": "stock-advisor",
-  "version": "1.12.5",
+  "version": "1.12.6",
   "description": "🥃 仓位满上 Top Up - 交易决策辅助",
   "main": "server.js",
   "scripts": {
