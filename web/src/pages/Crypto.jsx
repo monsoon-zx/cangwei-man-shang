@@ -43,12 +43,14 @@ export default function Crypto() {
   const [data, setData] = useState([]);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [lastUpdate, setLastUpdate] = useState('');
+  const [sourceError, setSourceError] = useState(null);
   const esRef = useRef(null);
 
   const loadData = () => {
     if (esRef.current) esRef.current.close();
     setLoading(true);
     setData([]);
+    setSourceError(null);
     setProgress({ done: 0, total: 0 });
 
     const es = new EventSource('/api/crypto/market');
@@ -61,6 +63,8 @@ export default function Crypto() {
         } else if (msg.type === 'data') {
           setData(prev => [...prev, msg.item]);
           setProgress({ done: msg.done, total: msg.total });
+        } else if (msg.type === 'error') {
+          setSourceError(msg);
         } else if (msg.type === 'done') {
           setData(msg.data);
           setProgress({ done: msg.data.length, total: msg.data.length });
@@ -265,6 +269,22 @@ export default function Crypto() {
         </Col>
       </Row>
 
+      {sourceError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16, borderRadius: 14 }}
+          message={`行情源不可用 · ${sourceError.message}`}
+          description={(
+            <div style={{ fontSize: 12, lineHeight: 1.8 }}>
+              <div>取数地址：<Text code>{sourceError.source || '未知'}</Text></div>
+              <div>最近异常：{sourceError.detail || '未记录'}</div>
+              <div>本页的多因子评分依赖币安现货行情；行情源不通时整页无数据。加密模拟盘（V4.0.1）不受影响，它走本机管线与简报数据。</div>
+            </div>
+          )}
+        />
+      )}
+
       {loading && (
         <Card style={{ marginBottom: 16 }}>
           <div style={{ textAlign:'center', padding: '8px 0' }}>
@@ -288,7 +308,7 @@ export default function Crypto() {
           scroll={{ x: 1100 }}
           pagination={{ pageSize: 20, showSizeChanger: false }}
           rowClassName={(r) => r.signal === 'long' ? 'row-long' : (r.signal==='short'?'row-short':'')}
-          locale={{ emptyText: loading ? '正在加载数据...' : '暂无数据' }}
+          locale={{ emptyText: loading ? '正在加载数据...' : (sourceError ? '行情源不可用（见上方说明）' : '暂无数据') }}
         />
       </Card>
 

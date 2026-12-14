@@ -1176,6 +1176,16 @@ app.get('/api/crypto/market', async (req, res) => {
     }
     const PRIORITY = ['BTC', 'ETH', 'SOL'];
     results.sort((a,b) => { const aIdx = PRIORITY.indexOf(a.symbol); const bIdx = PRIORITY.indexOf(b.symbol); if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx; if (aIdx !== -1) return -1; if (bIdx !== -1) return 1; return Math.abs(50-b.score) - Math.abs(50-a.score); });
+    // 一个都没成 → 上游把异常吞成了 null，这里必须报出原因，否则前端只能显示「暂无数据」
+    if (results.length === 0) {
+      const err = binance.getLastError();
+      res.write(`data: ${JSON.stringify({
+        type: 'error',
+        message: '行情源不可用',
+        source: binance.BINANCE_BASE,
+        detail: err ? `${err.symbol} ${err.action}: ${err.message}` : '27 个交易对全部取数失败，且未记录到具体异常',
+      })}\n\n`);
+    }
     res.write(`data: ${JSON.stringify({type:'done', data:results})}\n\n`);
     res.end();
   } catch(e) { res.status(500).json({error: e.message}); }

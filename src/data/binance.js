@@ -1,15 +1,38 @@
 /**
  * 加密货币数据源 - Binance公开API
  * 无需API Key
+ *
+ * 域名必须是官方行情镜像 data-api.binance.vision，不是 api.binance.com：
+ * 后者对部分地区/机房出口（含 Render 的美国节点、本机）直接连不通或被 451 拦掉，
+ * 而 getTicker/getKlines 又是 catch 后返回 null/[]，于是整页「暂无数据」但没有任何报错。
+ * 镜像只提供现货行情（/api/v3/*），本模块要的接口它全有；Python 侧打分/回测早就用的它。
+ * 可用 BINANCE_BASE 覆盖。
  */
 const axios = require('axios');
 const dayjs = require('dayjs');
 
+const BINANCE_BASE = process.env.BINANCE_BASE || 'https://data-api.binance.vision';
+
 const Binance = axios.create({
-  baseURL: 'https://api.binance.com',
+  baseURL: BINANCE_BASE,
   timeout: 15000,
   headers: { 'User-Agent': 'Mozilla/5.0' },
 });
+
+// 最近一次取数失败的原因（上游把这些 catch 吞掉了，页面只能看到空表，这里留个钩子给 SSE 报出来）
+let lastError = null;
+function noteError(symbol, action, e) {
+  const status = e?.response?.status;
+  lastError = {
+    symbol,
+    action,
+    status: status || null,
+    message: status ? `HTTP ${status}` : (e?.code || e?.message || 'unknown'),
+    at: new Date().toISOString(),
+  };
+}
+function getLastError() { return lastError; }
+
 
 // 主流币种USDT交易对
 const HOT_PAIRS = [
@@ -39,7 +62,7 @@ async function getTicker(symbol) {
       quote_volume: parseFloat(res.data.quoteVolume),
       trades: parseInt(res.data.count),
     };
-  } catch(e) { return null; }
+  } catch(e) { noteError(symbol, 'ticker', e); return null; }
 }
 
 /**
@@ -77,7 +100,7 @@ async function getKlines(symbol, interval = '1d', limit = 100) {
       quote_volume: parseFloat(k[7]),
       trades: k[8],
     }));
-  } catch(e) { return []; }
+  } catch(e) { noteError(symbol, 'klines', e); return []; }
 }
 
 /**
@@ -328,4 +351,5 @@ async function analyzeAll() {
 module.exports = {
   getTicker, getAllTickers, getKlines, calcIndicators,
   analyzeSymbol, analyzeAll, HOT_PAIRS,
+  BINANCE_BASE, getLastError,
 };

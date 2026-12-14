@@ -107,7 +107,9 @@ style.textContent = `
     background: linear-gradient(135deg, #0052FF, #4D7CFF) !important;
     color: #fff !important;
     font-weight: 600 !important;
-    box-shadow: 0 2px 8px rgba(0,82,255,0.2);
+    /* 原来这里是 0 2px 8px rgba(0,82,255,0.2)：蓝色色块外圈再叠一层蓝色辉光，
+       在白色侧边栏上显得糊成一团。选中态靠底色本身区分就够了，不要投影。 */
+    box-shadow: none !important;
   }
   .ant-menu-light .ant-menu-item-selected .ant-menu-item-icon { color: #fff !important; }
   .ant-layout-sider-trigger {
