@@ -31,14 +31,20 @@ function log(...args) {
   } catch (e) { /* 忽略 */ }
 }
 
-// 把新版本的 JS/CSS 先抓进 HTTP 缓存，等真正 reload 时几乎瞬时完成
+// 把新版本的 JS/CSS 先抓进 HTTP 缓存，等真正 reload 时几乎瞬时完成。
+// 注意必须取 '/'：服务端的 SPA 回退路由是 /^\/(?!api|assets)[^.]*$/，带点的
+// /index.html 匹配不上会直接 404（Cannot GET /index.html），预取就静默失败了。
 function prefetchBuild() {
-  return fetch('/index.html', { cache: 'no-store' })
+  return fetch('/', { cache: 'no-store' })
     .then((r) => r.text())
     .then((html) => {
       const urls = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
         .map((m) => m[1])
         .filter((u) => u.startsWith('/assets/') && /\.(js|css)(\?|$)/.test(u));
+      if (!urls.length) {
+        log('预取兜底：页面 HTML 里没解析到 /assets/ 资源，改为直接 reload 时下载');
+        return 0;
+      }
       urls.forEach((u) => {
         const link = document.createElement('link');
         link.rel = 'prefetch';

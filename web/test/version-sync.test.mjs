@@ -12,6 +12,7 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
 function makeEnv({ remoteVersion, initialVisibility = 'visible' }) {
   const env = {
     reloads: 0,
+    fetched: [],
     prefetched: [],
     store: new Map(),
     sess: new Map(),
@@ -34,6 +35,7 @@ function makeEnv({ remoteVersion, initialVisibility = 'visible' }) {
     key: (i) => [...map.keys()][i],
   });
   const fakeFetch = (url) => {
+    env.fetched.push(url);
     if (url === '/api/version') {
       return Promise.resolve({ json: () => Promise.resolve({ version: remoteVersion }) });
     }
@@ -88,6 +90,8 @@ function check(name, cond, extra = '') {
   check('A3 只预取了 js+css（不含 favicon）', e.prefetched.length === 2, JSON.stringify(e.prefetched));
   check('A4 预取的是带 hash 的 /assets/ 资源',
     e.prefetched.every((u) => u.startsWith('/assets/')), JSON.stringify(e.prefetched));
+  check('A4b 抓 HTML 用的是 /（带点的 /index.html 会被 SPA 路由 404）',
+    e.fetched.includes('/') && !e.fetched.includes('/index.html'), JSON.stringify(e.fetched));
   e.show();
   check('A5 仍在前台时切回可见也不刷新', e.reloads === 0, `reloads=${e.reloads}`);
   e.hide();
