@@ -10,7 +10,7 @@
       "entry_price": 8.7,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 8.67
+      "last_price": 8.78
     },
     "002396": {
       "name": "星网锐捷",
@@ -19,7 +19,7 @@
       "entry_price": 24.66,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 24.09
+      "last_price": 23.9
     },
     "002635": {
       "name": "安洁科技",
@@ -28,7 +28,7 @@
       "entry_price": 12.4,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 12.64
+      "last_price": 12.79
     },
     "002841": {
       "name": "视源股份",
@@ -37,7 +37,7 @@
       "entry_price": 40.84,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 41.84
+      "last_price": 42.5
     },
     "301308": {
       "name": "江波龙",
@@ -46,19 +46,19 @@
       "entry_price": 198.38,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 199.15
+      "last_price": 196.25
     }
   },
-  "last_signal_date": "2026-12-10",
-  "last_exec_date": "2026-12-11",
+  "last_signal_date": "2026-12-11",
+  "last_exec_date": "2026-12-14",
   "pending": {
-    "signal_date": "2026-12-11",
+    "signal_date": "2026-12-14",
     "items": [
       {
         "code": "002635",
         "name": "安洁科技",
         "track": "消费电子",
-        "score": 86.58,
+        "score": 86.17,
         "rating": "Buy",
         "weight_pct": 12.0
       },
@@ -66,7 +66,7 @@
         "code": "301308",
         "name": "江波龙",
         "track": "半导体/芯片",
-        "score": 85.19,
+        "score": 85.71,
         "rating": "Buy",
         "weight_pct": 12.0
       },
@@ -74,7 +74,7 @@
         "code": "002841",
         "name": "视源股份",
         "track": "消费电子",
-        "score": 85.11,
+        "score": 84.12,
         "rating": "Buy",
         "weight_pct": 12.0
       },
@@ -82,7 +82,7 @@
         "code": "002194",
         "name": "武汉凡谷",
         "track": "光模块",
-        "score": 72.86,
+        "score": 73.24,
         "rating": "Watch",
         "weight_pct": 12.0
       },
@@ -90,7 +90,7 @@
         "code": "002396",
         "name": "星网锐捷",
         "track": "光模块",
-        "score": 66.09,
+        "score": 65.92,
         "rating": "Watch",
         "weight_pct": 12.0
       }
@@ -116,6 +116,16 @@
       "turnover_pct": 29.67,
       "cost": 475.24,
       "ret_pct": 0.204
+    },
+    {
+      "date": "2026-12-14",
+      "equity": 1004252.76,
+      "cash": 405462.76,
+      "position_value": 598790.0,
+      "n_positions": 5,
+      "turnover_pct": 0.0,
+      "cost": 0,
+      "ret_pct": 0.425
     }
   ],
   "benchmarks": [
@@ -130,6 +140,18 @@
       "cum_bm_full": 100.0,
       "cum_bm_track": 100.0,
       "cum_bm_sel_ew": 100.0
+    },
+    {
+      "date": "2026-12-14",
+      "bm_full_pct": 0.293,
+      "bm_track_pct": 0.13,
+      "bm_sel_ew_pct": 0.358,
+      "n_full": 600,
+      "n_track": 375,
+      "n_sel": 5,
+      "cum_bm_full": 100.2931,
+      "cum_bm_track": 100.13,
+      "cum_bm_sel_ew": 100.3576
     }
   ],
   "trades": [
@@ -194,8 +216,8 @@
       "reason": "桶Top1 Buy 评分88.2"
     }
   ],
-  "run_count": 5,
-  "signals_processed": 1,
+  "run_count": 6,
+  "signals_processed": 2,
   "pool_built_date": "2026-12-09",
   "first_signal_date": "2026-12-10",
   "last_sel_codes": [
