@@ -18,7 +18,7 @@ const { Option } = Select;
 // ========== 工具函数 ==========
 function fmtUSD(v) {
   if (v == null || isNaN(v)) return '-';
-  if (v >= 10000) return '$' + (v/1000).toFixed(1) + 'K';
+  if (v >= 10000) return '$' + (v/1000).toFixed(2) + 'K';
   return '$' + v.toFixed(2);
 }
 function fmtPct(v) {
@@ -27,13 +27,13 @@ function fmtPct(v) {
 }
 function fmtPrice(p) {
   if (!p) return '-';
-  if (p >= 10000) return '$' + p.toLocaleString(undefined, {maximumFractionDigits: 0});
-  if (p >= 100) return '$' + p.toFixed(1);
+  if (p >= 10000) return '$' + p.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  if (p >= 100) return '$' + p.toFixed(2);
   return '$' + p.toFixed(2);
 }
 function fmtBTC(v) {
   if (!v) return '0';
-  return v.toFixed(4) + ' BTC';
+  return v.toFixed(2) + ' BTC';
 }
 
 const priorityColor = { high: 'red', medium: 'orange', low: 'default' };
@@ -81,7 +81,7 @@ function PnLChart({ curve, breakevens, currentPrice, width = 600, height = 300 }
   // Y axis labels
   const yLabels = [minPNL, 0, maxPNL].map((v, i) => (
     <text key={i} x={padding.left - 8} y={yScale(v)} textAnchor="end" dominantBaseline="middle" fontSize="11" fill="#8c8c8c">
-      {typeof v === 'number' ? (v >= 1000 ? (v/1000).toFixed(1)+'K' : v.toFixed(0)) : v}
+      {typeof v === 'number' ? (v >= 1000 ? (v/1000).toFixed(2)+'K' : v.toFixed(2)) : v}
     </text>
   ));
 
@@ -92,7 +92,7 @@ function PnLChart({ curve, breakevens, currentPrice, width = 600, height = 300 }
     const p = minP + (maxP - minP) * i / xCount;
     xLabels.push(
       <text key={i} x={xScale(p)} y={padding.top + h + 20} textAnchor="middle" fontSize="11" fill="#8c8c8c">
-        {p >= 10000 ? '$' + (p/1000).toFixed(0) + 'K' : '$' + p.toFixed(0)}
+        {p >= 10000 ? '$' + (p/1000).toFixed(2) + 'K' : '$' + p.toFixed(2)}
       </text>
     );
   }
@@ -270,10 +270,10 @@ function OptionChain({ currency }) {
   const optFmt = (v, price) => {
     if (v == null || v <= 0) return <Text type="secondary" style={{fontSize:11}}>-</Text>;
     const usd = v * price;
-    return <span>${usd.toFixed(1)} <Text type="secondary" style={{fontSize:10}}>({v.toFixed(4)})</Text></span>;
+    return <span>${usd.toFixed(2)} <Text type="secondary" style={{fontSize:10}}>({v.toFixed(2)})</Text></span>;
   };
 
-  const ivFmt = v => v ? ((v || 0) * 100).toFixed(1) + '%' : '-';
+  const ivFmt = v => v ? ((v || 0) * 100).toFixed(2) + '%' : '-';
   const deltaFmt = v => v != null ? v.toFixed(2) : '-';
 
   const columns = [

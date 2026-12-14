@@ -24,8 +24,8 @@ const moneyShort = value => {
   if (value == null || Number.isNaN(value)) return '—';
   const abs = Math.abs(value);
   if (abs >= 1e8) return `${(value / 1e8).toFixed(2)}亿`;
-  if (abs >= 1e4) return `${(value / 1e4).toFixed(1)}万`;
-  return value.toFixed(0);
+  if (abs >= 1e4) return `${(value / 1e4).toFixed(2)}万`;
+  return value.toFixed(2);
 };
 const pct = (value, digits = 2, signed = false) => {
   if (value == null || Number.isNaN(value)) return '—';
@@ -104,8 +104,8 @@ function PositionBar({ investedPct, cashPct }) {
         <div style={{ flex: 1, background: 'repeating-linear-gradient(45deg, #E2E8F0, #E2E8F0 4px, #EEF2F7 4px, #EEF2F7 8px)' }} />
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 5, fontSize: 10, color: 'var(--fg-muted)' }}>
-        <span>持仓 {pct(safeInvested, 1)}</span>
-        <span>现金 {pct(cashPct ?? 100 - safeInvested, 1)}</span>
+        <span>持仓 {pct(safeInvested, 2)}</span>
+        <span>现金 {pct(cashPct ?? 100 - safeInvested, 2)}</span>
       </div>
     </div>
   );
@@ -119,7 +119,7 @@ function HeroCard({ data, isMobile }) {
     ? (curve.at(-1).value / curve[0].value - 1) * 100 : null;
 
   const primaryLabel = isNav ? '净值倍数' : '总资产';
-  const primaryValue = isNav ? (data.nav ?? 0).toFixed(4) : money(data.equity);
+  const primaryValue = isNav ? (data.nav ?? 0).toFixed(2) : money(data.equity);
   const primarySuffix = isNav ? '×' : (data.currency || 'CNY');
 
   const cumulative = isNav ? rangeReturn : metrics?.totalRetPct;
@@ -170,7 +170,7 @@ function HeroCard({ data, isMobile }) {
                 suffix={data.account?.equityUsd == null ? '' : 'USDT'}
                 hint={data.account?.assumedCapitalUsd == null
                   ? undefined
-                  : `本金 ${moneyShort(data.account.assumedCapitalUsd)} × 净值 ${(data.nav ?? 0).toFixed(4)}×`}
+                  : `本金 ${moneyShort(data.account.assumedCapitalUsd)} × 净值 ${(data.nav ?? 0).toFixed(2)}×`}
               />
               <HeroStat
                 label="持仓"
@@ -181,7 +181,7 @@ function HeroCard({ data, isMobile }) {
             </>
           ) : (
             <>
-              <HeroStat label="现金" value={moneyShort(data.cash)} suffix={data.currency} hint={data.cash != null && data.equity ? pct((data.cash / data.equity) * 100, 1) : undefined} />
+              <HeroStat label="现金" value={moneyShort(data.cash)} suffix={data.currency} hint={data.cash != null && data.equity ? pct((data.cash / data.equity) * 100, 2) : undefined} />
               <HeroStat label="持仓市值" value={positionValue == null ? '—' : moneyShort(positionValue)} suffix={positionValue == null ? '' : data.currency} hint={`${positionCount} 只`} />
               <HeroStat label="当前回撤" value={pct(data.drawdownPct, 2)} color={data.drawdownPct ? 'var(--warn-text)' : 'var(--fg)'} hint={metrics ? `峰值 ${moneyShort(metrics.peakEquity)}` : undefined} />
               <div style={{ minWidth: isMobile ? '100%' : 150 }}>
@@ -233,7 +233,7 @@ function PendingCard({ pending, isMobile }) {
     {
       title: '评分', dataIndex: 'score', width: 62, align: 'center',
       render: v => v == null ? '—' : (
-        <span style={{ ...mono, fontWeight: 700, fontSize: 13, color: v >= 80 ? UP : v >= 65 ? 'var(--warn-text)' : 'var(--fg-secondary)' }}>{v.toFixed(1)}</span>
+        <span style={{ ...mono, fontWeight: 700, fontSize: 13, color: v >= 80 ? UP : v >= 65 ? 'var(--warn-text)' : 'var(--fg-secondary)' }}>{v.toFixed(2)}</span>
       ),
     },
     { title: '评级', dataIndex: 'rating', width: 64, render: v => <Pill meta={ratingMeta[v]} /> },
@@ -261,7 +261,7 @@ function PendingCard({ pending, isMobile }) {
       title: '评分', dataIndex: 'score', width: 96, align: 'center',
       render: v => v == null ? '—' : (
         <Space size={4}>
-          <span style={{ ...mono, fontWeight: 700, fontSize: 13, color: v >= 80 ? UP : v >= 65 ? 'var(--warn-text)' : 'var(--fg-secondary)' }}>{v.toFixed(1)}</span>
+          <span style={{ ...mono, fontWeight: 700, fontSize: 13, color: v >= 80 ? UP : v >= 65 ? 'var(--warn-text)' : 'var(--fg-secondary)' }}>{v.toFixed(2)}</span>
         </Space>
       ),
     },
@@ -378,7 +378,7 @@ function EquityChart({ data, isMobile }) {
           <span style="color:#8E8E93">${label}</span>
           <span style="font-family:var(--font-mono);font-weight:600;color:${color || '#1A1A1E'}">${value}</span></div>`;
         return `<div style="font-weight:600;margin-bottom:4px;font-size:12px">${date}</div>`
-          + row(isNav ? '净值' : '权益', isNav ? `${point.value.toFixed(4)} ×` : money(point.value))
+          + row(isNav ? '净值' : '权益', isNav ? `${point.value.toFixed(2)} ×` : money(point.value))
           + (point.retPct != null ? row('累计收益', pct(point.retPct, 2, true), tone(point.retPct)) : '')
           + (point.nPositions != null ? row('持仓数', `${point.nPositions} 只`) : '')
           + (point.turnoverPct != null ? row('换手', pct(point.turnoverPct, 2)) : '')
@@ -400,7 +400,7 @@ function EquityChart({ data, isMobile }) {
       },
       {
         type: 'value', max: 0, min: minDrawdown, splitNumber: 2,
-        axisLabel: { color: '#CBA6A6', fontSize: 10, formatter: value => `${value === 0 ? 0 : value.toFixed(1)}%` },
+        axisLabel: { color: '#CBA6A6', fontSize: 10, formatter: value => `${value === 0 ? 0 : value.toFixed(2)}%` },
         splitLine: { show: false },
       },
     ],
@@ -443,9 +443,9 @@ function metricItems(data) {
       { label: '当前回撤', value: pct(m.currentDrawdownPct, 2), color: m.currentDrawdownPct > 0 ? 'var(--warn-text)' : NEUTRAL },
       { label: '年化波动', value: pct(m.volPct, 2) },
       { label: '夏普', value: m.sharpe.toFixed(2), hint: '无风险利率按 0' },
-      { label: '月换手', value: pct(m.monthlyTurnoverPct, 0), hint: '稳态日均 ×21' },
+      { label: '月换手', value: pct(m.monthlyTurnoverPct, 2), hint: '稳态日均 ×21' },
       { label: '摩擦成本折年', value: pct(m.steadyCostAnnPct, 2), hint: `累计 ${money(m.totalCost)} 元` },
-      { label: '平均仓位', value: pct(m.positionRatioPct, 1), hint: `平均 ${m.avgPositions.toFixed(1)} 只` },
+      { label: '平均仓位', value: pct(m.positionRatioPct, 2), hint: `平均 ${m.avgPositions.toFixed(2)} 只` },
       { label: '成交笔数', value: `${m.tradeCount} 笔`, hint: `已交易 ${m.days} 日` },
     ];
   }
@@ -486,9 +486,9 @@ const positionColumnsFor = (isAshare, isMobile) => {
   if (!isAshare) {
     // 加密持仓：数量与金额按「预设本金 × 净值指数」换算，由服务端从简报透传
     const px = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
-      : v >= 1 ? v.toFixed(4) : v.toFixed(6));
-    const qtyText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
-      : String(Number(v.toFixed(6))));
+      : v.toFixed(2));
+    const qtyText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : v.toFixed(2));
     const cols = [
       {
         title: '币种', dataIndex: 'symbol', width: 116, fixed: 'left',
@@ -565,9 +565,9 @@ const positionColumnsFor = (isAshare, isMobile) => {
 const tradeColumnsFor = (isAshare, isMobile) => {
   if (!isAshare) {
     const px = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
-      : v >= 1 ? v.toFixed(4) : v.toFixed(6));
-    const qtyText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
-      : String(Number(v.toFixed(6))));
+      : v.toFixed(2));
+    const qtyText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : v.toFixed(2));
     return [
       { title: '平仓时间', dataIndex: 'date', width: 110, render: v => <span style={{ ...mono, fontSize: 12 }}>{v ? String(v).slice(0, 16) : '—'}</span> },
       {
@@ -623,9 +623,9 @@ const tradeColumnsFor = (isAshare, isMobile) => {
 
 // ---------- 加密页移动端列表（列太多，表格在 390px 下必然溢出） ----------
 const pxText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
-  : v >= 1 ? v.toFixed(4) : v.toFixed(6));
-const qtyText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
-  : String(Number(v.toFixed(6))));
+  : v.toFixed(2));
+const qtyText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  : v.toFixed(2));
 
 function CryptoListRow({ title, side, tag, metric, metricTone, lines }) {
   return (
@@ -845,7 +845,7 @@ export function PaperPanel({ market }) {
           <InfoCircleOutlined style={{ marginRight: 4 }} />
           口径：数据来自本机管线每日 22:00 与 4H 收盘后发布到公开仓库的脱敏简报（净值指数基期 100 = 1.0000 倍）。
           {data.account?.assumedCapitalUsd != null && (
-            <> 数量与名义金额按<b>预设本金 {(data.account.assumedCapitalUsd ?? 0).toLocaleString('zh-CN')} USDT × 当前净值指数</b>换算
+            <> 数量与名义金额按<b>预设本金 {(data.account.assumedCapitalUsd ?? 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT × 当前净值指数</b>换算
             （数量 = 展示权益 × 单笔风险占比 ÷ 止损距离），是该口径下的虚拟值，<b>不是真实持仓规模</b>。</>
           )}
           {' '}名义金额大于本金属正常：名义杠杆 = 入场价 ÷ 止损距离，是风险杠杆不是借钱倍数。

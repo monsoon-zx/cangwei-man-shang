@@ -27,7 +27,7 @@ function ScoreRing({ value, color, size = 80, label }) {
       pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
       title: { show: false },
       detail: { valueAnimation: true, fontSize: 22, fontWeight: 700, color: '#1A1A1E', offsetCenter: [0,0],
-        formatter: () => value, fontFamily: 'var(--font-mono)' },
+        formatter: () => Number(value).toFixed(2), fontFamily: 'var(--font-mono)' },
       data: [{ value }],
     }],
     graphic: [{
@@ -149,7 +149,7 @@ export default function StockDetail() {
                 style={{ borderRadius: 20, margin:0, padding: '2px 10px', fontSize: 11 }}>
                 {data.is_new_economy?<span><RocketOutlined style={{color:'var(--purple)',fontSize:11}}/> 新经济</span>:data.is_oldman?'传统':data.industry}
               </Tag>
-              {data.total_mv && <Text type="secondary" style={{fontSize:12}}>市值 {data.total_mv.toLocaleString()}亿</Text>}
+              {data.total_mv && <Text type="secondary" style={{fontSize:12}}>市值 {data.total_mv.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}亿</Text>}
             </Space>
             <Space align="baseline" style={{ marginTop: 12 }} size={16}>
               <span style={{ fontSize: 36, fontWeight: 700, color: isUp?'var(--up)':'var(--down)', fontFamily:'var(--font-mono)', fontVariantNumeric:'tabular-nums', lineHeight: 1 }}>
@@ -166,7 +166,7 @@ export default function StockDetail() {
                 background: signalMeta[s.signal].bg, borderRadius: 14, padding: '14px 22px', textAlign: 'center',
               }}>
                 <div style={{ fontSize: 13, color: signalMeta[s.signal].color, fontWeight: 600 }}>{signalMeta[s.signal].label}</div>
-                <div style={{ fontSize: 36, fontWeight: 700, color: signalMeta[s.signal].color, fontFamily: 'var(--font-mono)', lineHeight: 1.2 }}>{s.total}</div>
+                <div style={{ fontSize: 36, fontWeight: 700, color: signalMeta[s.signal].color, fontFamily: 'var(--font-mono)', lineHeight: 1.2 }}>{Number(s.total).toFixed(2)}</div>
                 <div style={{ fontSize: 11, color: '#8E8E93' }}>综合评分</div>
               </div>
             </Col>
@@ -187,7 +187,7 @@ export default function StockDetail() {
               </Col>
               <Col span={6}>
                 <Statistic title={<><RiseOutlined style={{fontSize:12}}/> 潜在空间</>}
-                  value={s.target_price && curPrice ? ((s.target_price/curPrice-1)*100).toFixed(1) : '-'} suffix="%"
+                  value={s.target_price && curPrice ? ((s.target_price/curPrice-1)*100).toFixed(2) : '-'} suffix="%"
                   valueStyle={{ fontSize: 22, fontWeight:700, color:'var(--up)' }} />
               </Col>
             </Row>
@@ -207,7 +207,7 @@ export default function StockDetail() {
                   <div key={name} style={{display:'flex',alignItems:'center',gap:8}}>
                     <Text style={{fontSize:11,color:'#3A3A3C',width:32}}>{name}</Text>
                     <Progress percent={Math.round(v/max*100)} showInfo={false} strokeColor="var(--down)" size="small" style={{flex:1}} />
-                    <Text style={{fontSize:11,fontFamily:'var(--font-mono)',width:20,textAlign:'right',color:'#3A3A3C'}}>{v}</Text>
+                    <Text style={{fontSize:11,fontFamily:'var(--font-mono)',width:20,textAlign:'right',color:'#3A3A3C'}}>{Number(v).toFixed(2)}</Text>
                   </div>
                 ))}
               </Space>
@@ -273,17 +273,17 @@ export default function StockDetail() {
           <Card title={<Text strong style={{fontSize:14}}>核心财务指标</Text>} style={{ marginBottom: 14 }}>
             <Descriptions column={2} size="small" bordered colon={false}>
               <Descriptions.Item label="ROE(加权)">
-                <Text strong style={{color:ql.roe>=15?'var(--up)':ql.roe>=10?'var(--warn)':'#3A3A3C'}}>{ql.roe?.toFixed(1)}%</Text>
+                <Text strong style={{color:ql.roe>=15?'var(--up)':ql.roe>=10?'var(--warn)':'#3A3A3C'}}>{ql.roe?.toFixed(2)}%</Text>
               </Descriptions.Item>
               <Descriptions.Item label="ROIC">
-                <Text strong>{ql.roic?.toFixed(1)}%</Text>
+                <Text strong>{ql.roic?.toFixed(2)}%</Text>
               </Descriptions.Item>
-              <Descriptions.Item label="毛利率">{ql.gross_margin?.toFixed(1)}%</Descriptions.Item>
-              <Descriptions.Item label="净利率">{ql.net_margin?.toFixed(1)}%</Descriptions.Item>
-              <Descriptions.Item label="资产负债率">{ql.debt_ratio?.toFixed(0)}%</Descriptions.Item>
+              <Descriptions.Item label="毛利率">{ql.gross_margin?.toFixed(2)}%</Descriptions.Item>
+              <Descriptions.Item label="净利率">{ql.net_margin?.toFixed(2)}%</Descriptions.Item>
+              <Descriptions.Item label="资产负债率">{ql.debt_ratio?.toFixed(2)}%</Descriptions.Item>
               <Descriptions.Item label="OCF/净利润">{ql.ocf_np_ratio?.toFixed(2)||'-'}</Descriptions.Item>
               <Descriptions.Item label="PE(TTM)" span={1}>{vd.current_pe}x</Descriptions.Item>
-              <Descriptions.Item label="总市值">{data.total_mv?.toLocaleString()}亿</Descriptions.Item>
+              <Descriptions.Item label="总市值">{data.total_mv?.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}亿</Descriptions.Item>
             </Descriptions>
           </Card>
         </Col>
@@ -296,18 +296,18 @@ export default function StockDetail() {
             { title:'报告期',dataIndex:'report_date',width:90,render:v=>(
               <span style={{fontSize:12}}>{v.substring(0,4)}-{v.substring(4,6)} <Text type="secondary">{v.includes('1231')?'年报':v.includes('0630')?'中报':v.includes('0331')?'Q1':'Q3'}</Text></span>
             )},
-            { title:'ROE%',dataIndex:'roe',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(1)}</Text>},
-            { title:'毛利率%',dataIndex:'gross_margin',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(1)}</Text>},
-            { title:'净利率%',dataIndex:'net_margin',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(1)}</Text>},
-            { title:'营收(亿)',dataIndex:'revenue',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(0)}</Text>},
+            { title:'ROE%',dataIndex:'roe',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(2)}</Text>},
+            { title:'毛利率%',dataIndex:'gross_margin',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(2)}</Text>},
+            { title:'净利率%',dataIndex:'net_margin',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(2)}</Text>},
+            { title:'营收(亿)',dataIndex:'revenue',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(2)}</Text>},
             { title:'营收YoY',dataIndex:'revenue_yoy',align:'right',render:v=>(
-              <Text style={{color:v>=0?'var(--up)':'var(--down)',fontFamily:'var(--font-mono)',fontSize:12,fontWeight:500}}>{v>=0?'+':''}{v?.toFixed(1)}%</Text>
+              <Text style={{color:v>=0?'var(--up)':'var(--down)',fontFamily:'var(--font-mono)',fontSize:12,fontWeight:500}}>{v>=0?'+':''}{v?.toFixed(2)}%</Text>
             )},
-            { title:'净利(亿)',dataIndex:'net_profit',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(1)}</Text>},
+            { title:'净利(亿)',dataIndex:'net_profit',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(2)}</Text>},
             { title:'净利YoY',dataIndex:'net_profit_yoy',align:'right',render:v=>(
-              <Text style={{color:v>=0?'var(--up)':'var(--down)',fontFamily:'var(--font-mono)',fontSize:12,fontWeight:500}}>{v>=0?'+':''}{v?.toFixed(1)}%</Text>
+              <Text style={{color:v>=0?'var(--up)':'var(--down)',fontFamily:'var(--font-mono)',fontSize:12,fontWeight:500}}>{v>=0?'+':''}{v?.toFixed(2)}%</Text>
             )},
-            { title:'负债率%',dataIndex:'debt_ratio',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(0)}</Text>},
+            { title:'负债率%',dataIndex:'debt_ratio',align:'right',render:v=><Text style={{fontFamily:'var(--font-mono)',fontSize:12}}>{v?.toFixed(2)}</Text>},
           ]}
         />
       </Card>

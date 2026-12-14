@@ -25,21 +25,20 @@ const coinColor = {
   XRP: '#23292f', DOGE: '#c3a634', ADA: '#0033ad', AVAX: '#e84142',
 };
 
+// 全站统一口径：凡是带小数的展示值一律两位小数。
+// 高价低价一视同仁 —— PEPE(3.6e-6)/SHIB(3.2e-6) 会显示 $0.00，这是刻意的取舍：
+// 表格里的数字位数一致优先于低价币的有效位（原始值仍参与排序，只有显示被舍）。
 function formatPrice(p) {
-  if (!p) return '-';
-  if (p >= 1000) return '$' + p.toLocaleString(undefined, {maximumFractionDigits: 2});
-  if (p >= 1) return '$' + p.toFixed(2);
-  if (p >= 0.01) return '$' + p.toFixed(4);
-  // PEPE(3.6e-6)/SHIB(3.2e-6) 这种：fixed(6) 会舍成 $0.000004，等于丢掉有效数字
-  if (p >= 0.0001) return '$' + p.toFixed(6);
-  return '$' + p.toFixed(10).replace(/0+$/, '');
+  if (p == null || !Number.isFinite(p)) return '-';
+  return '$' + p.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatVolume(v) {
+  if (v == null || !Number.isFinite(v)) return '-';
   if (v >= 1e9) return '$' + (v/1e9).toFixed(2) + 'B';
   if (v >= 1e6) return '$' + (v/1e6).toFixed(2) + 'M';
   if (v >= 1e3) return '$' + (v/1e3).toFixed(2) + 'K';
-  return '$' + v?.toFixed(0);
+  return '$' + v.toFixed(2);
 }
 
 export default function Crypto() {

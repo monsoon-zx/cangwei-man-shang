@@ -91,7 +91,13 @@ style.textContent = `
   /* 浅色菜单 */
   .ant-menu-light { background: transparent !important; border-right: none !important; }
   .ant-menu-light .ant-menu-item {
-    margin: 2px 8px !important;
+    /* 色块原来 margin 8px、宽 211px（侧栏 220px），几乎通栏。这里两侧各让到 16px、
+       宽 188px，同时 padding-left 由 24px 收到 16px —— 图标仍落在原来的 32px 上，
+       文字起位不变，只有蓝块的左右边界往里收。 */
+    margin: 2px 16px !important;
+    width: calc(100% - 32px) !important;
+    padding-left: 16px !important;
+    padding-right: 12px !important;
     border-radius: 10px !important;
     height: 38px !important;
     line-height: 38px !important;

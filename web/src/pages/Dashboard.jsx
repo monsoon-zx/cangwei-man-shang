@@ -28,7 +28,7 @@ function IndexCard({ item }) {
       <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, display: 'block', marginBottom: 4 }}>{item.name}</Text>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
         <span style={{ fontSize: 18, fontWeight: 700, color: '#1A1A1E', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
-          {item.close?.toFixed(item.close > 1000 ? 0 : item.close > 100 ? 1 : 2)}
+          {item.close?.toFixed(2)}
         </span>
         <span style={{ fontSize: 12, fontWeight: 600, color, whiteSpace: 'nowrap' }}>
           {isUp ? '+' : ''}{item.pct_chg?.toFixed(2)}%
@@ -41,7 +41,7 @@ function IndexCard({ item }) {
 function MiniBar({ label, score, color }) {
   return (
       <div style={{ flex: 1, textAlign: 'center' }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>{score}</div>
+      <div style={{ fontSize: 13, fontWeight: 700, color, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>{Number(score).toFixed(2)}</div>
       <Text type="secondary" style={{ fontSize: 10 }}>{label}</Text>
       <Progress percent={score} showInfo={false} strokeColor={color} size="small" style={{ marginTop: 2 }} />
     </div>
@@ -152,7 +152,7 @@ export default function Dashboard() {
       sorter: (a,b) => (a.pct_7d||0) - (b.pct_7d||0),
     },
     { title: 'PE', dataIndex: 'pe', align: 'right', width: 54,
-      render: v => <Text type="secondary" style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}>{v?.toFixed(1)}x</Text> },
+      render: v => <Text type="secondary" style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}>{v?.toFixed(2)}x</Text> },
     { title: '综合分', dataIndex: 'total_score', width: 120, align: 'center',
       sorter: (a,b)=>a.total_score-b.total_score, defaultSortOrder: 'descend',
       render: v => (
@@ -161,17 +161,17 @@ export default function Dashboard() {
             strokeColor={v >= 75 ? 'var(--up)' : v >= 65 ? 'var(--warn)' : 'var(--accent)'}
             style={{ flex: 1 }}
           />
-          <span className={'score-badge ' + (v>=70?'score-high':v>=60?'score-mid':'score-low')}>{v}</span>
+          <span className={'score-badge ' + (v>=70?'score-high':v>=60?'score-mid':'score-low')}>{Number(v).toFixed(2)}</span>
         </div>
       )
     },
     { title: '分项', align: 'center', width: 90, render: (_, r) => (
       <Space size={3}>
-        <Tooltip title="盈利动量"><span style={{ fontSize: 11, color: 'var(--down)', fontWeight: 600 }}>{r.quality}</span></Tooltip>
+        <Tooltip title="盈利动量"><span style={{ fontSize: 11, color: 'var(--down)', fontWeight: 600 }}>{Number(r.quality).toFixed(2)}</span></Tooltip>
         <Text type="secondary" style={{ fontSize: 9 }}>·</Text>
-        <Tooltip title="估值"><span style={{ fontSize: 11, color: 'var(--up)', fontWeight: 600 }}>{r.valuation}</span></Tooltip>
+        <Tooltip title="估值"><span style={{ fontSize: 11, color: 'var(--up)', fontWeight: 600 }}>{Number(r.valuation).toFixed(2)}</span></Tooltip>
         <Text type="secondary" style={{ fontSize: 9 }}>·</Text>
-        <Tooltip title="资金面(观察位)"><span style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600 }}>{r.technical}</span></Tooltip>
+        <Tooltip title="资金面(观察位)"><span style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600 }}>{Number(r.technical).toFixed(2)}</span></Tooltip>
       </Space>
     )},
     { title: '信号', dataIndex: 'signal', width: 84, align: 'center',

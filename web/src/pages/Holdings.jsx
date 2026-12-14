@@ -138,7 +138,7 @@ export default function Holdings() {
     { title: '持仓', dataIndex: 'shares', align: 'right', width: 80,
       render: v => <Text style={{fontFamily:'var(--font-mono)'}}>{v?.toLocaleString()}股</Text> },
     { title: '市值', dataIndex: 'market_value', align: 'right', width: 90,
-      render: v => <Text strong style={{fontFamily:'var(--font-mono)',fontVariantNumeric:'tabular-nums'}}>¥{(v/10000).toFixed(1)}万</Text> },
+      render: v => <Text strong style={{fontFamily:'var(--font-mono)',fontVariantNumeric:'tabular-nums'}}>¥{(v/10000).toFixed(2)}万</Text> },
     { title: '仓位', dataIndex: 'position_pct', align: 'center', width: 80,
       render: (_, r) => {
         const pos = summary.total_value > 0 ? Math.round(r.market_value / summary.total_value * 100) : 0;
@@ -195,7 +195,7 @@ export default function Holdings() {
             <Statistic title="账户总资产" value={totalAssets} prefix="¥" precision={0}
               valueStyle={{ fontSize: 24, fontWeight: 700, fontFamily: 'var(--font-mono)' }} />
             <div style={{ marginTop: 8, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-              <Text type="secondary" style={{ fontSize: 11 }}>市值 ¥{(totalValue/10000).toFixed(1)}万 · 现金 ¥{(totalCash/10000).toFixed(1)}万</Text>
+              <Text type="secondary" style={{ fontSize: 11 }}>市值 ¥{(totalValue/10000).toFixed(2)}万 · 现金 ¥{(totalCash/10000).toFixed(2)}万</Text>
               <PnLText value={totalReturnPct} suffix="%" />
             </div>
           </Card>

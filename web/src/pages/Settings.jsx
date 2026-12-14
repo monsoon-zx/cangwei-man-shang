@@ -323,8 +323,8 @@ export default function Settings() {
               {dbStats ? (
                 <>
                   <Descriptions.Item label="股票数量">{dbStats.stocks} 只</Descriptions.Item>
-                  <Descriptions.Item label="K线记录">{(dbStats.klines/10000).toFixed(1)} 万条</Descriptions.Item>
-                  <Descriptions.Item label="技术指标">{(dbStats.indicators/10000).toFixed(1)} 万条</Descriptions.Item>
+                  <Descriptions.Item label="K线记录">{(dbStats.klines/10000).toFixed(2)} 万条</Descriptions.Item>
+                  <Descriptions.Item label="技术指标">{(dbStats.indicators/10000).toFixed(2)} 万条</Descriptions.Item>
                   <Descriptions.Item label="财务记录">{dbStats.finance} 条</Descriptions.Item>
                   <Descriptions.Item label="最新交易日">{dbStats.latest_date || '-'}</Descriptions.Item>
                 </>

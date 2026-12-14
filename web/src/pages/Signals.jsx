@@ -45,7 +45,7 @@ export default function Signals() {
 
   const scoreBadge = (v) => {
     const cls = v >= 70 ? 'score-high' : v >= 60 ? 'score-mid' : 'score-low';
-    return <span className={'score-badge ' + cls}>{v}</span>;
+    return <span className={'score-badge ' + cls}>{Number(v).toFixed(2)}</span>;
   };
 
   const cols = [
@@ -73,9 +73,9 @@ export default function Signals() {
       )
     },
     { title: 'PE', dataIndex: 'pe', width: 70, align: 'right',
-      render: v => v ? <Text style={{ fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{v.toFixed(1)}x</Text> : '-' },
+      render: v => v ? <Text style={{ fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{v.toFixed(2)}x</Text> : '-' },
     { title: '市值(亿)', dataIndex: 'total_mv', width: 90, align: 'right', sorter: true,
-      render: v => v ? <Text style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: '#3A3A3C', fontVariantNumeric: 'tabular-nums' }}>{v >= 10000 ? (v/10000).toFixed(1)+'万' : v.toLocaleString()}</Text> : '-' },
+      render: v => v ? <Text style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: '#3A3A3C', fontVariantNumeric: 'tabular-nums' }}>{v >= 10000 ? (v/10000).toFixed(2)+'万' : v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text> : '-' },
     { title: '综合分', dataIndex: 'total_score', width: 140, sorter: true,
       render: v => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -89,11 +89,11 @@ export default function Signals() {
       )
     },
     { title: <Tooltip title="盈利动量: 净利润环比动量+现金流质量 (E维度40%)">盈利</Tooltip>, dataIndex: 'quality_score', width: 60, align: 'center', sorter: true,
-      render: v => <Text strong style={{ fontSize: 13, color: v >= 60 ? 'var(--down)' : v >= 45 ? 'var(--warn)' : '#8E8E93' }}>{v}</Text> },
+      render: v => <Text strong style={{ fontSize: 13, color: v >= 60 ? 'var(--down)' : v >= 45 ? 'var(--warn)' : '#8E8E93' }}>{Number(v).toFixed(2)}</Text> },
     { title: <Tooltip title="PB/PE/PS反向打分, 权重按IC强度定 (V维度55%)">估值</Tooltip>, dataIndex: 'valuation_score', width: 60, align: 'center', sorter: true,
-      render: v => <Text strong style={{ fontSize: 13, color: v >= 60 ? 'var(--up)' : v >= 40 ? 'var(--warn)' : '#8E8E93' }}>{v}</Text> },
+      render: v => <Text strong style={{ fontSize: 13, color: v >= 60 ? 'var(--up)' : v >= 40 ? 'var(--warn)' : '#8E8E93' }}>{Number(v).toFixed(2)}</Text> },
     { title: <Tooltip title="资金净流入 (M维度5%观察位)">资金</Tooltip>, dataIndex: 'technical_score', width: 60, align: 'center', sorter: true,
-      render: v => <Text strong style={{ fontSize: 13, color: v >= 60 ? 'var(--accent)' : v >= 45 ? 'var(--warn)' : '#8E8E93' }}>{v}</Text> },
+      render: v => <Text strong style={{ fontSize: 13, color: v >= 60 ? 'var(--accent)' : v >= 45 ? 'var(--warn)' : '#8E8E93' }}>{Number(v).toFixed(2)}</Text> },
     { title: '行业', dataIndex: 'industry', width: 120, ellipsis: true,
       render: v => <Text type="secondary" style={{ fontSize: 12 }}>{v || '-'}</Text> },
     { title: '信号', dataIndex: 'signal', width: 90, align: 'center', fixed: 'right',
