@@ -38,7 +38,7 @@ function getLastError() { return lastError; }
  * 行情快照输入（本机中继）
  *
  * Render 的出口 IP 被币安 WAF 拦（data-api.binance.vision 一律 HTTP 418），线上直连取不到数。
- * 本机 launchd（scripts/cron/publish_crypto_market.py）每 10 分钟把原始 ticker + 日线/4H K 线
+ * 本机 launchd（scripts/cron/publish_crypto_market.py）每小时把原始 ticker + 日线/4H K 线
  * 推到 brief 分支 crypto/market.json，server 侧加载后调 setMarketFeed(feed)：
  * getTicker / getKlines 优先读快照，快照里没有的符号才回落到直连。
  * 这样打分/校验逻辑仍然只有这一份实现，本机只负责搬运原始行情。

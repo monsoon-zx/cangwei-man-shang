@@ -343,7 +343,7 @@ export default function Crypto() {
           type="warning" showIcon
           style={{ marginBottom: 16 }}
           message={`行情快照已过期（生成于 ${fmtFeedAge(feedMeta.age_sec)}）`}
-          description={`快照由本机每 10 分钟推一次，最近一次 ${fmtFeedTime(feedMeta.generated_at) || '未知'}。本机中继可能没在运行，下面的现价与指标是过期数据。`}
+          description={`快照由本机每小时推一次，最近一次 ${fmtFeedTime(feedMeta.generated_at) || '未知'}。本机中继可能没在运行，下面的现价与指标是过期数据。`}
         />
       )}
       {feedMeta && feedMeta.pairs != null && feedMeta.total != null && feedMeta.pairs < feedMeta.total && (
