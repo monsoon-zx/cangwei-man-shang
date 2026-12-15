@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.12.9 (2026-12-15)
+
+### 🔒 加密行情中继口径修正：已收盘判定、发布失败重试、生产关闭直连
+
+- **已收盘 K 线误计分**：`analyzeSymbol` 的 `closedOnly` 原来用服务器读取时的 `Date.now()`。
+  快照生成时还在进行中的 bar，过几分钟线上再读会被误判成已收盘，盘中价混进打分。
+  现在改用快照的 `generated_at_ms` 作截止时刻；停更时长仍按当前时间。`setMarketFeed` 拒绝
+  没有有效 `generated_at_ms` 的快照，`server.js` 读快照时也校验该字段（缺失则保留上一份并报错）。
+  本机中继改为**按每次请求发出前的采集时刻**过滤 K 线（`publish_crypto_market.py`），
+  补抓跨过收盘点时早先抓到的盘中行不会混入。`/api/crypto/ticker/:symbol` 同口径。
+- **生产关闭直连兜底**：Render 出口直连币安必 418，原来快照不可用时逐币回落直连，最坏白等
+  2–5 分钟。新增 `CRYPTO_ALLOW_DIRECT` 开关（默认关，仅本地开发显式设 `1` 才直连）；
+  `getTicker` / `getKlines` 缺快照直接返回空，`/api/crypto/market` 仅在开关打开时才二次扫描。
+  告警详情补「生产已关闭直连兜底（CRYPTO_ALLOW_DIRECT≠1）」。
+- 中继（本机脚本，立即生效）：`flock` 非阻塞提前到闸门/抓取之前（并发触发后来者直接跳过）；
+  55 分钟闸门只认 `data/crypto_feed_last_push.json`（**推送成功**才推进），推送失败后下一轮
+  会正常重试，不再被本地新快照时间压住近一小时；`status_report.py` 的 `--dry-run` / `--no-push`
+  不再顺带触发中继；注释文案同步 `crypto-feed` 与每小时口径。
+- `web/src/pages/Crypto.jsx` 告警文案更新（线上读快照、不再直连）。
+
 ## v1.12.8 (2026-12-15)
 
 ### 🐛 加密页全空：行情改由本机中继快照供数（Render 出口 IP 被币安 WAF 拦）
@@ -22,6 +42,17 @@
   快照过期（>45 分钟）或本轮有币缺行情时给告警条；顺手修掉告警标题重复
   「行情源不可用 · 行情源不可用」。
 - 【同步点】改 `binance.js` 的 `HOT_PAIRS` 时必须同步 `publish_crypto_market.py` 里的列表。
+
+### 后续补记（同一版本内陆续上线）
+
+- **频率 20 分钟 → 每小时**：中继新鲜度闸门 480s → 3300s（55 分钟）；launchd plist `StartInterval` 600 → 3600
+  （未加载时由 status_report 每 20 分钟代跑，靠闸门去重）；`server.js` 快照缓存 60s → 10 分钟、
+  过期阈值 45 → 90 分钟；页面文案改为「快照由本机每小时推一次」。
+- **币池 27 → 10**：`BTC ETH SOL LINK BNB XRP DOGE ADA DOT LTC`（`binance.js` 与
+  `publish_crypto_market.py` 两处 `HOT_PAIRS` 同序同集）；按 24h 成交额 + 板块去重砍掉 17 个。
+- **快照改单提交分支 `crypto-feed`**：不再往 `brief` 分支追加历史；每轮用无父 root commit
+  + `git push -f` 覆盖，分支永远 1 提交 1 文件（约 260 KB），仓库体积不累积；
+  `server.js` 读取地址改为 `crypto-feed`（`CRYPTO_FEED_URL` 可覆盖）。
 
 ### 🎨 随 v1.12.7 之后一并上线的改动（补记）
 

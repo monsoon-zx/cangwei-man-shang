@@ -332,7 +332,7 @@ export default function Crypto() {
             <div style={{ fontSize: 12, lineHeight: 1.8 }}>
               <div>取数地址：<Text code>{sourceError.source || '未知'}</Text></div>
               <div>最近异常：{sourceError.detail || '未记录'}</div>
-              <div>本页的技术面统计依赖币安现货行情；线上直连与本机行情快照都不可用时整页无数据。加密模拟盘（V4.0.1）不受影响，它走本机管线与简报数据。</div>
+              <div>本页的技术面统计依赖币安现货行情；线上读本机每小时推送的行情快照（Render 出口直连会被 418 拦，已关闭），快照不可用时整页无数据。加密模拟盘（V4.0.1）不受影响，它走本机管线与简报数据。</div>
             </div>
           )}
         />

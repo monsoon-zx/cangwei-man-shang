@@ -13,6 +13,14 @@ const dayjs = require('dayjs');
 
 const BINANCE_BASE = process.env.BINANCE_BASE || 'https://data-api.binance.vision';
 
+// 生产环境（Render）出口 IP 被币安 WAF 拦：data-api.binance.vision 一律 HTTP 418、
+// api.binance.com 连不通，回落直连只会逐币白等超时（10 币最坏 2–5 分钟）。
+// 所以默认关闭直连，只读本机中继快照；本地开发/调试要直连时显式 CRYPTO_ALLOW_DIRECT=1。
+const DIRECT_ALLOWED_VALUES = ['1', 'true', 'yes', 'on'];
+function directAllowed() {
+  return DIRECT_ALLOWED_VALUES.includes(String(process.env.CRYPTO_ALLOW_DIRECT || '').trim().toLowerCase());
+}
+
 const Binance = axios.create({
   baseURL: BINANCE_BASE,
   timeout: 15000,
@@ -38,14 +46,22 @@ function getLastError() { return lastError; }
  * 行情快照输入（本机中继）
  *
  * Render 的出口 IP 被币安 WAF 拦（data-api.binance.vision 一律 HTTP 418），线上直连取不到数。
- * 本机 launchd（scripts/cron/publish_crypto_market.py）每小时把原始 ticker + 日线/4H K 线
- * 推到 brief 分支 crypto/market.json，server 侧加载后调 setMarketFeed(feed)：
- * getTicker / getKlines 优先读快照，快照里没有的符号才回落到直连。
- * 这样打分/校验逻辑仍然只有这一份实现，本机只负责搬运原始行情。
+ * 本机中继（scripts/cron/publish_crypto_market.py，每小时）把原始 ticker + 日线/4H K 线
+ * 推到 crypto-feed 分支 crypto/market.json（单提交快照，推送不触发部署），server 侧加载后
+ * 调 setMarketFeed(feed)：getTicker / getKlines 只读快照；快照里没有的符号直接返回空，
+ * 不再回落直连（除非 CRYPTO_ALLOW_DIRECT=1）。打分/校验逻辑仍只有这一份实现。
  */
 let marketFeed = null;
+// 快照生成时刻（ms）。已收盘判定用它，不用服务器读取时的当前时间 —— 见 analyzeSymbol。
+function feedTimeMs(feed = marketFeed) {
+  const raw = feed?.generated_at_ms ?? (feed?.generated_at ? Date.parse(feed.generated_at) : NaN);
+  const ms = Number(raw);
+  return Number.isFinite(ms) ? ms : null;
+}
 function setMarketFeed(feed) {
-  marketFeed = feed && typeof feed === 'object' && feed.tickers ? feed : null;
+  // 没有有效生成时间的快照不可用：已收盘判定没有可信的截止时刻就会把盘中 K 线算进去。
+  const ok = feed && typeof feed === 'object' && feed.tickers && feed.klines && feedTimeMs(feed) != null;
+  marketFeed = ok ? feed : null;
   return marketFeed;
 }
 function getMarketFeed() { return marketFeed; }
@@ -117,6 +133,7 @@ function normalizeTicker(symbol, d) {
 async function getTicker(symbol) {
   const raw = marketFeed?.tickers?.[symbol];
   if (raw) return normalizeTicker(symbol, raw);
+  if (!directAllowed()) return null;
   try {
     const res = await Binance.get('/api/v3/ticker/24hr', { params: { symbol } });
     return normalizeTicker(symbol, res.data);
@@ -159,6 +176,7 @@ function normalizeKlines(rows) {
 async function getKlines(symbol, interval = '1d', limit = 100) {
   const cached = marketFeed?.klines?.[symbol]?.[interval];
   if (Array.isArray(cached) && cached.length) return normalizeKlines(cached).slice(-limit);
+  if (!directAllowed()) return [];
   try {
     const res = await Binance.get('/api/v3/klines', {
       params: { symbol, interval, limit }
@@ -272,9 +290,12 @@ async function analyzeSymbol(symbol) {
     getKlines(symbol, '4h', 100),
   ]);
   const now = Date.now();
-  // 最后一根是进行中的 bar：只累积了部分成交量和未定收盘价。混进指标会系统性偏移。
-  const klinesD = closedOnly(klinesDRaw, now);
-  const klines4H = closedOnly(klines4HRaw, now);
+  // 已收盘判定用「快照生成时刻」，不是读取时的服务器当前时间：快照生成时还在进行中的
+  // bar，过几分钟服务器再来读会被误判成已收盘，把盘中成交量/未定收盘价带进打分。
+  // 停更时长（daysStale / h4Stale）仍按当前时间算。没有快照（直连）时才退回 now。
+  const cutoff = feedTimeMs() ?? now;
+  const klinesD = closedOnly(klinesDRaw, cutoff);
+  const klines4H = closedOnly(klines4HRaw, cutoff);
   if (!ticker || klinesD.length < 60) return null;
 
   const lastD = klinesD[klinesD.length - 1];
@@ -428,5 +449,5 @@ module.exports = {
   getTicker, getAllTickers, getKlines, calcIndicators,
   analyzeSymbol, analyzeAll, HOT_PAIRS,
   BINANCE_BASE, getLastError, roundPrice, closedOnly,
-  setMarketFeed, getMarketFeed,
+  setMarketFeed, getMarketFeed, feedTimeMs, directAllowed,
 };

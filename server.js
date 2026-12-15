@@ -1163,7 +1163,8 @@ const binance = require('./src/data/binance');
 // Render 的出口 IP 被币安 WAF 拦：data-api.binance.vision 一律 HTTP 418、api.binance.com 连不通，
 // 线上直连 10 个币全空。本机能直连，本机中继每小时把原始行情（ticker + 日线/4H K 线）
 // 推到 crypto-feed 分支 crypto/market.json（单提交快照，推送不触发部署），这里读进来喂给 binance.js。
-// 打分/新鲜度校验仍是同一套实现；快照不可用时才回落到直连。
+// 打分/新鲜度校验仍是同一套实现；Render 出口直连必 418，所以默认不回直连，
+// 只有显式 CRYPTO_ALLOW_DIRECT=1（本地开发/调试）才允许直连兜底。
 const CRYPTO_FEED_URL = process.env.CRYPTO_FEED_URL
   || 'https://raw.githubusercontent.com/monsoon-zx/cangwei-man-shang/crypto-feed/crypto/market.json';
 const CRYPTO_FEED_CACHE_MS = 10 * 60 * 1000;
@@ -1181,6 +1182,8 @@ async function loadCryptoFeed() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const feed = await response.json();
     if (!feed || typeof feed !== 'object' || !feed.tickers || !feed.klines) throw new Error('快照格式不符');
+    const feedMs = Number(feed.generated_at_ms ?? (feed.generated_at ? Date.parse(feed.generated_at) : NaN));
+    if (!Number.isFinite(feedMs)) throw new Error('快照缺少有效的 generated_at_ms');
     cryptoFeedCache = { at: now, feed, error: null };
   } catch (e) {
     // 保留上一次成功的快照，错误留着在彻底无数据时报出来
@@ -1231,8 +1234,9 @@ app.get('/api/crypto/market', async (req, res) => {
       })}\n\n`);
       results = await streamCryptoMarket(res);
     }
-    if (results.length === 0) {
-      // 快照没发布/读不到，或快照里一个可用币都没有 → 直连兜底（本机跑 server 时这条路通）
+    if (results.length === 0 && binance.directAllowed()) {
+      // 快照没发布/读不到，或快照里一个可用币都没有 → 直连兜底。
+      // 仅 CRYPTO_ALLOW_DIRECT=1 时走：Render 出口直连必 418，回落只会逐币白等超时。
       binance.setMarketFeed(null);
       results = await streamCryptoMarket(res);
     }
@@ -1252,6 +1256,7 @@ app.get('/api/crypto/market', async (req, res) => {
       const detail = [
         err ? `${err.symbol} ${err.action}: ${err.message}` : null,
         feedError ? `行情快照拉取失败：${feedError}` : (feed ? '行情快照里没有可用币种' : '行情快照未发布'),
+        binance.directAllowed() ? null : '生产已关闭直连兜底（CRYPTO_ALLOW_DIRECT≠1）',
       ].filter(Boolean).join('；');
       res.write(`data: ${JSON.stringify({
         type: 'error',
@@ -1271,8 +1276,8 @@ app.get('/api/crypto/ticker/:symbol', async (req, res) => {
     binance.setMarketFeed(feed);
     const t = await binance.getTicker(req.params.symbol.toUpperCase()+'USDT');
     const klines = await binance.getKlines(req.params.symbol.toUpperCase()+'USDT','1d',100);
-    // 指标只用已收盘 K 线，与 /api/crypto/market 同口径
-    const closed = binance.closedOnly(klines);
+    // 指标只用已收盘 K 线，与 /api/crypto/market 同口径：截止时刻取快照生成时间
+    const closed = binance.closedOnly(klines, binance.feedTimeMs() ?? Date.now());
     const ind = binance.calcIndicators(closed);
     res.json({ticker: t, indicators: ind, klines: closed.slice(-60)});
   } catch(e) { res.status(500).json({error: e.message}); }
