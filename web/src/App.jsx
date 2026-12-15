@@ -30,31 +30,31 @@ import Jobs from './pages/Jobs';
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
 
-// F1像素威士忌杯Logo
+// C2 倾杯微澜 Logo（第三轮定稿，方案存档见 docs/logo-proposals/round3-refined）
 function PixelLogo({ size = 36 }) {
-  const s = size / 38;
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" shapeRendering="crispEdges" style={{ flexShrink: 0 }}>
-      {/* 杯身轮廓 */}
-      <rect x="8" y="2" width={1} height={1} fill="#0F172A"/><rect x="23" y="2" width={1} height={1} fill="#0F172A"/>
-      <rect x="7" y="3" width={1} height={2} fill="#0F172A"/><rect x="24" y="3" width={1} height={2} fill="#0F172A"/>
-      <rect x="6" y="5" width={1} height={3} fill="#0F172A"/><rect x="25" y="5" width={1} height={3} fill="#0F172A"/>
-      <rect x="5" y="8" width={1} height={5} fill="#0F172A"/><rect x="26" y="8" width={1} height={5} fill="#0F172A"/>
-      <rect x="6" y="13" width={1} height={2} fill="#0F172A"/><rect x="25" y="13" width={1} height={2} fill="#0F172A"/>
-      <rect x="7" y="15" width={1} height={2} fill="#0F172A"/><rect x="24" y="15" width={1} height={2} fill="#0F172A"/>
-      <rect x="8" y="17" width={1} height={1} fill="#0F172A"/><rect x="23" y="17" width={1} height={1} fill="#0F172A"/>
-      <rect x="9" y="18" width={14} height={1} fill="#0F172A"/>
-      {/* 酒液 */}
-      <rect x="7" y="8" width={18} height={2} fill="#0052FF"/>
-      <rect x="6" y="10" width={20} height={3} fill="#0052FF"/>
-      <rect x="6" y="13" width={20} height={2} fill="#0052FF"/>
-      <rect x="7" y="15" width={18} height={2} fill="#0052FF"/>
-      <rect x="8" y="17" width={16} height={1} fill="#0052FF" opacity="0.7"/>
-      <rect x="9" y="18" width={14} height={1} fill="#4D7CFF" opacity="0.4"/>
-      {/* 杯柄 */}
-      <rect x="15" y="19" width={2} height={5} fill="#0F172A"/>
-      <rect x="11" y="24" width={10} height={1} fill="#0F172A"/>
-      <rect x="9" y="25" width={14} height={1} fill="#0F172A"/>
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      role="img"
+      aria-label="仓位满上 Top Up"
+      style={{ flexShrink: 0 }}
+    >
+      <g transform="translate(0.6 1.5) rotate(-10 50 50)">
+        {/* 杯口 + 杯壁（连续描边） */}
+        <path
+          fill="none"
+          stroke="#0F172A"
+          strokeWidth="6"
+          d="M13 16.5C13 5 87 5 87 16.5L85 59Q84 82 69 87Q50 92 31 87Q16 82 15 59ZM13 16.5C13 28 87 28 87 16.5"
+        />
+        {/* 酒液（扬波，约占杯内 2/3） */}
+        <path
+          fill="#0F172A"
+          d="M21.5 38C40.5 23 59.5 53 78.5 38L77 59Q76 76 64 79Q50 83 36 79Q24 76 23 59Z"
+        />
+      </g>
     </svg>
   );
 }
