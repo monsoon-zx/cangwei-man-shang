@@ -1161,7 +1161,7 @@ const binance = require('./src/data/binance');
 
 // 行情快照（本机中继）
 // Render 的出口 IP 被币安 WAF 拦：data-api.binance.vision 一律 HTTP 418、api.binance.com 连不通，
-// 线上直连 27 个币全空。本机能直连，本机中继每小时把原始行情（ticker + 日线/4H K 线）
+// 线上直连 10 个币全空。本机能直连，本机中继每小时把原始行情（ticker + 日线/4H K 线）
 // 推到 brief 分支 crypto/market.json（推 brief 不触发部署），这里读进来喂给 binance.js。
 // 打分/新鲜度校验仍是同一套实现；快照不可用时才回落到直连。
 const CRYPTO_FEED_URL = process.env.CRYPTO_FEED_URL

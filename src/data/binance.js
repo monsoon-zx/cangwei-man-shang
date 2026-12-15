@@ -62,10 +62,8 @@ function getMarketFeed() { return marketFeed; }
 // analyzeSymbol 的 data_ok 会兜住这类符号（标停更、退出排名），但别依赖它兜。
 // 【同步点】本机中继 scripts/cron/publish_crypto_market.py 里的 HOT_PAIRS 必须与这里一致。
 const HOT_PAIRS = [
-  'BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','ADAUSDT',
-  'AVAXUSDT','DOTUSDT','LINKUSDT','POLUSDT','LTCUSDT','UNIUSDT','ATOMUSDT',
-  'NEARUSDT','APTUSDT','ARBUSDT','OPUSDT','SUIUSDT','SEIUSDT','TRXUSDT',
-  'PEPEUSDT','SHIBUSDT','WIFUSDT','FETUSDT','RENDERUSDT','INJUSDT',
+  'BTCUSDT','ETHUSDT','SOLUSDT','LINKUSDT','BNBUSDT','XRPUSDT','DOGEUSDT',
+  'ADAUSDT','DOTUSDT','LTCUSDT',
 ];
 
 const SLEEP_MS = 100;
