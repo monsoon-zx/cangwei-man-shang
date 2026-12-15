@@ -34,6 +34,23 @@ function noteError(symbol, action, e) {
 function getLastError() { return lastError; }
 
 
+/**
+ * 行情快照输入（本机中继）
+ *
+ * Render 的出口 IP 被币安 WAF 拦（data-api.binance.vision 一律 HTTP 418），线上直连取不到数。
+ * 本机 launchd（scripts/cron/publish_crypto_market.py）每 10 分钟把原始 ticker + 日线/4H K 线
+ * 推到 brief 分支 crypto/market.json，server 侧加载后调 setMarketFeed(feed)：
+ * getTicker / getKlines 优先读快照，快照里没有的符号才回落到直连。
+ * 这样打分/校验逻辑仍然只有这一份实现，本机只负责搬运原始行情。
+ */
+let marketFeed = null;
+function setMarketFeed(feed) {
+  marketFeed = feed && typeof feed === 'object' && feed.tickers ? feed : null;
+  return marketFeed;
+}
+function getMarketFeed() { return marketFeed; }
+
+
 // 主流币种USDT交易对
 //
 // 币池维护纪律：换符号之前必须先确认该符号的日线还在更新。
@@ -43,6 +60,7 @@ function getLastError() { return lastError; }
 //   RNDRUSDT  → 迁 RENDER（2024-07）
 //   TONUSDT   → 僵尸盘（ticker 仍有 4000 笔/日，日线停在 2026-06-30）
 // analyzeSymbol 的 data_ok 会兜住这类符号（标停更、退出排名），但别依赖它兜。
+// 【同步点】本机中继 scripts/cron/publish_crypto_market.py 里的 HOT_PAIRS 必须与这里一致。
 const HOT_PAIRS = [
   'BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','ADAUSDT',
   'AVAXUSDT','DOTUSDT','LINKUSDT','POLUSDT','LTCUSDT','UNIUSDT','ATOMUSDT',
@@ -81,23 +99,29 @@ function fmtUTC(ms) {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} UTC`;
 }
 
+function normalizeTicker(symbol, d) {
+  return {
+    symbol,
+    name: symbol.replace('USDT', ''),
+    price: parseFloat(d.lastPrice),
+    pct_change: parseFloat(d.priceChangePercent),
+    high: parseFloat(d.highPrice),
+    low: parseFloat(d.lowPrice),
+    volume: parseFloat(d.volume),
+    quote_volume: parseFloat(d.quoteVolume),
+    trades: parseInt(d.count),
+  };
+}
+
 /**
  * 获取交易对Ticker(24h行情)
  */
 async function getTicker(symbol) {
+  const raw = marketFeed?.tickers?.[symbol];
+  if (raw) return normalizeTicker(symbol, raw);
   try {
     const res = await Binance.get('/api/v3/ticker/24hr', { params: { symbol } });
-    return {
-      symbol,
-      name: symbol.replace('USDT', ''),
-      price: parseFloat(res.data.lastPrice),
-      pct_change: parseFloat(res.data.priceChangePercent),
-      high: parseFloat(res.data.highPrice),
-      low: parseFloat(res.data.lowPrice),
-      volume: parseFloat(res.data.volume),
-      quote_volume: parseFloat(res.data.quoteVolume),
-      trades: parseInt(res.data.count),
-    };
+    return normalizeTicker(symbol, res.data);
   } catch(e) { noteError(symbol, 'ticker', e); return null; }
 }
 
@@ -114,6 +138,20 @@ async function getAllTickers() {
   return results;
 }
 
+function normalizeKlines(rows) {
+  return rows.map(k => ({
+    time: k[0],
+    open: parseFloat(k[1]),
+    high: parseFloat(k[2]),
+    low: parseFloat(k[3]),
+    close: parseFloat(k[4]),
+    volume: parseFloat(k[5]),
+    close_time: k[6],
+    quote_volume: parseFloat(k[7]),
+    trades: k[8],
+  }));
+}
+
 /**
  * 获取K线
  * @param {string} symbol
@@ -121,21 +159,13 @@ async function getAllTickers() {
  * @param {number} limit
  */
 async function getKlines(symbol, interval = '1d', limit = 100) {
+  const cached = marketFeed?.klines?.[symbol]?.[interval];
+  if (Array.isArray(cached) && cached.length) return normalizeKlines(cached).slice(-limit);
   try {
     const res = await Binance.get('/api/v3/klines', {
       params: { symbol, interval, limit }
     });
-    return res.data.map(k => ({
-      time: k[0],
-      open: parseFloat(k[1]),
-      high: parseFloat(k[2]),
-      low: parseFloat(k[3]),
-      close: parseFloat(k[4]),
-      volume: parseFloat(k[5]),
-      close_time: k[6],
-      quote_volume: parseFloat(k[7]),
-      trades: k[8],
-    }));
+    return normalizeKlines(res.data);
   } catch(e) { noteError(symbol, 'klines', e); return []; }
 }
 
@@ -400,4 +430,5 @@ module.exports = {
   getTicker, getAllTickers, getKlines, calcIndicators,
   analyzeSymbol, analyzeAll, HOT_PAIRS,
   BINANCE_BASE, getLastError, roundPrice, closedOnly,
+  setMarketFeed, getMarketFeed,
 };

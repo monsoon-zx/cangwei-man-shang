@@ -33,6 +33,20 @@ function formatPrice(p) {
   return '$' + p.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// 行情快照（本机中继）生成时间：ISO UTC → 本地 MM-DD HH:mm
+function fmtFeedTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function fmtFeedAge(sec) {
+  if (sec == null || !Number.isFinite(sec)) return '';
+  if (sec < 90) return `${Math.round(sec)} 秒前`;
+  return `${Math.round(sec / 60)} 分钟前`;
+}
+
 function formatVolume(v) {
   if (v == null || !Number.isFinite(v)) return '-';
   if (v >= 1e9) return '$' + (v/1e9).toFixed(2) + 'B';
@@ -47,6 +61,7 @@ export default function Crypto() {
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [lastUpdate, setLastUpdate] = useState('');
   const [sourceError, setSourceError] = useState(null);
+  const [feedMeta, setFeedMeta] = useState(null);
   const esRef = useRef(null);
 
   const loadData = () => {
@@ -54,6 +69,7 @@ export default function Crypto() {
     setLoading(true);
     setData([]);
     setSourceError(null);
+    setFeedMeta(null);
     setProgress({ done: 0, total: 0 });
 
     const es = new EventSource('/api/crypto/market');
@@ -63,6 +79,8 @@ export default function Crypto() {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'start') {
           setProgress({ done: 0, total: msg.total });
+        } else if (msg.type === 'feed') {
+          setFeedMeta(msg);
         } else if (msg.type === 'data') {
           setData(prev => [...prev, msg.item]);
           setProgress({ done: msg.done, total: msg.total });
@@ -309,14 +327,33 @@ export default function Crypto() {
           type="error"
           showIcon
           style={{ marginBottom: 16, borderRadius: 14 }}
-          message={`行情源不可用 · ${sourceError.message}`}
+          message="行情源不可用"
           description={(
             <div style={{ fontSize: 12, lineHeight: 1.8 }}>
               <div>取数地址：<Text code>{sourceError.source || '未知'}</Text></div>
               <div>最近异常：{sourceError.detail || '未记录'}</div>
-              <div>本页的多因子评分依赖币安现货行情；行情源不通时整页无数据。加密模拟盘（V4.0.1）不受影响，它走本机管线与简报数据。</div>
+              <div>本页的技术面统计依赖币安现货行情；线上直连与本机行情快照都不可用时整页无数据。加密模拟盘（V4.0.1）不受影响，它走本机管线与简报数据。</div>
             </div>
           )}
+        />
+      )}
+
+      {feedMeta && feedMeta.stale && (
+        <Alert
+          type="warning" showIcon
+          style={{ marginBottom: 16 }}
+          message={`行情快照已过期（生成于 ${fmtFeedAge(feedMeta.age_sec)}）`}
+          description={`快照由本机每 10 分钟推一次，最近一次 ${fmtFeedTime(feedMeta.generated_at) || '未知'}。本机中继可能没在运行，下面的现价与指标是过期数据。`}
+        />
+      )}
+      {feedMeta && feedMeta.pairs != null && feedMeta.total != null && feedMeta.pairs < feedMeta.total && (
+        <Alert
+          type="warning" showIcon
+          style={{ marginBottom: 16 }}
+          message={`本轮只取到 ${feedMeta.pairs}/${feedMeta.total} 个币的行情`}
+          description={Object.keys(feedMeta.errors || {}).length
+            ? `缺失：${Object.entries(feedMeta.errors || {}).map(([k, v]) => `${k}（${v}）`).join('、')}`
+            : '缺失币种本轮不展示。'}
         />
       )}
 
@@ -352,6 +389,7 @@ export default function Crypto() {
       {lastUpdate && (
         <div style={{ textAlign:'right', marginTop:8, fontSize:11, color:'#999' }}>
           分析于 {lastUpdate}
+          {feedMeta?.generated_at ? ` · 行情快照 ${fmtFeedTime(feedMeta.generated_at)} 生成（${fmtFeedAge(feedMeta.age_sec)}）` : ''}
           {data.length > 0 && data[0].data_asof ? ` · 日线数据截止 ${data[0].data_asof}` : ''}
           {' · 数据来源 Binance（仅用已收盘 K 线）'}
         </div>

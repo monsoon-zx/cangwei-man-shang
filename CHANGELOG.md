@@ -1,5 +1,34 @@
 # Changelog
 
+## v1.12.8 (2026-12-15)
+
+### 🐛 加密页全空：行情改由本机中继快照供数（Render 出口 IP 被币安 WAF 拦）
+
+现象：线上「加密货币」页整页空表，告警写 `INJUSDT ticker: HTTP 418`。
+根因不是打分代码，是取数：Render 的出口 IP 被币安 WAF 拦掉 —— `data-api.binance.vision`
+一律 HTTP 418、`api.binance.com` 连不通（000），27 个币直连全挂。本机同一份代码 27/27 正常。
+
+修复（走「站点只做打分、本机只搬行情」）：
+
+- 新增本机中继 `scripts/cron/publish_crypto_market.py`（launchd `com.topup.crypto-market`，每 10 分钟）：
+  本机抓 27 个 USDT 对的 24h ticker + 日线/4H K 线（已收盘口径不变），推到 brief 分支
+  `crypto/market.json`（纯数据分支，不触发部署）；单币失败会补抓一轮，全失败则保留上一份。
+- `src/data/binance.js`：新增 `setMarketFeed(feed)` —— `getTicker` / `getKlines` 优先读快照，
+  快照没有的符号才回落直连；打分、新鲜度校验、已收盘过滤全部沿用原实现（单一实现）。
+- `server.js`：`/api/crypto/market` 先读快照（brief 分支，60s 缓存），SSE 增加 `feed` 事件
+  （生成时间、距今秒数、缺失币种）；快照不可用或 0 结果才回落直连，仍失败才报错。
+  `/api/crypto/ticker/:symbol` 同样走快照。
+- `web/src/pages/Crypto.jsx`：接 `feed` 事件 —— 页脚显示「行情快照 HH:mm 生成（N 分钟前）」；
+  快照过期（>45 分钟）或本轮有币缺行情时给告警条；顺手修掉告警标题重复
+  「行情源不可用 · 行情源不可用」。
+- 【同步点】改 `binance.js` 的 `HOT_PAIRS` 时必须同步 `publish_crypto_market.py` 里的列表。
+
+### 🎨 随 v1.12.7 之后一并上线的改动（补记）
+
+- 侧栏 Logo 换为 C2「倾杯微澜」（黑白矢量威士忌杯，酒液约占杯内 2/3）
+- 全站 8 个页面 69 处小数位统一两位（计数类保持整数；PEPE/SHIB 等低价币按口径显示 $0.00）
+- 侧边栏菜单选中块宽度 211 → 187px，选中态投影去掉
+
 ## v1.12.7 (2026-12-14)
 
 ### 🐛 修 v1.12.6 的预取兜底（`fetch('/index.html')` 404）

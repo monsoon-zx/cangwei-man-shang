@@ -1159,6 +1159,54 @@ async function runStepFinance(startTime, batchSize) {
 // ========== 加密货币 API ==========
 const binance = require('./src/data/binance');
 
+// 行情快照（本机中继）
+// Render 的出口 IP 被币安 WAF 拦：data-api.binance.vision 一律 HTTP 418、api.binance.com 连不通，
+// 线上直连 27 个币全空。本机能直连，launchd 每 10 分钟把原始行情（ticker + 日线/4H K 线）
+// 推到 brief 分支 crypto/market.json（推 brief 不触发部署），这里读进来喂给 binance.js。
+// 打分/新鲜度校验仍是同一套实现；快照不可用时才回落到直连。
+const CRYPTO_FEED_URL = process.env.CRYPTO_FEED_URL
+  || 'https://raw.githubusercontent.com/monsoon-zx/cangwei-man-shang/brief/crypto/market.json';
+const CRYPTO_FEED_CACHE_MS = 60 * 1000;
+const CRYPTO_FEED_MAX_AGE_MIN = 45;
+let cryptoFeedCache = { at: 0, feed: null, error: null };
+
+async function loadCryptoFeed() {
+  const now = Date.now();
+  if (now - cryptoFeedCache.at < CRYPTO_FEED_CACHE_MS) return cryptoFeedCache;
+  try {
+    const response = await fetch(CRYPTO_FEED_URL, {
+      signal: AbortSignal.timeout(12000),
+      headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'cangwei-man-shang' },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const feed = await response.json();
+    if (!feed || typeof feed !== 'object' || !feed.tickers || !feed.klines) throw new Error('快照格式不符');
+    cryptoFeedCache = { at: now, feed, error: null };
+  } catch (e) {
+    // 保留上一次成功的快照，错误留着在彻底无数据时报出来
+    cryptoFeedCache = { at: now, feed: cryptoFeedCache.feed, error: e.message };
+  }
+  return cryptoFeedCache;
+}
+
+function cryptoFeedAgeSec(feed) {
+  const ms = Number(feed?.generated_at_ms || (feed?.generated_at ? Date.parse(feed.generated_at) : NaN));
+  if (!Number.isFinite(ms)) return null;
+  return Math.max(0, Math.round((Date.now() - ms) / 1000));
+}
+
+async function streamCryptoMarket(res) {
+  const results = [];
+  for (let i = 0; i < binance.HOT_PAIRS.length; i++) {
+    try {
+      const r = await binance.analyzeSymbol(binance.HOT_PAIRS[i]);
+      if (r) { results.push(r); res.write(`data: ${JSON.stringify({type:'data', item:r, done:i+1, total: binance.HOT_PAIRS.length})}\n\n`); }
+    } catch(e) {}
+    await new Promise(r=>setTimeout(r,80));
+  }
+  return results;
+}
+
 app.get('/api/crypto/market', async (req, res) => {
   try {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -1166,14 +1214,29 @@ app.get('/api/crypto/market', async (req, res) => {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders();
     res.write(`data: ${JSON.stringify({type:'start', total: binance.HOT_PAIRS.length})}\n\n`);
-    const results = [];
-    for (let i = 0; i < binance.HOT_PAIRS.length; i++) {
-      try {
-        const r = await binance.analyzeSymbol(binance.HOT_PAIRS[i]);
-        if (r) { results.push(r); res.write(`data: ${JSON.stringify({type:'data', item:r, done:i+1, total: binance.HOT_PAIRS.length})}\n\n`); }
-      } catch(e) {}
-      await new Promise(r=>setTimeout(r,80));
+
+    const { feed, error: feedError } = await loadCryptoFeed();
+    let results = [];
+    if (feed) {
+      binance.setMarketFeed(feed);
+      const age = cryptoFeedAgeSec(feed);
+      res.write(`data: ${JSON.stringify({
+        type: 'feed',
+        generated_at: feed.generated_at || null,
+        age_sec: age,
+        pairs: Object.keys(feed.tickers || {}).length,
+        total: binance.HOT_PAIRS.length,
+        stale: age != null && age > CRYPTO_FEED_MAX_AGE_MIN * 60,
+        errors: feed.errors || {},
+      })}\n\n`);
+      results = await streamCryptoMarket(res);
     }
+    if (results.length === 0) {
+      // 快照没发布/读不到，或快照里一个可用币都没有 → 直连兜底（本机跑 server 时这条路通）
+      binance.setMarketFeed(null);
+      results = await streamCryptoMarket(res);
+    }
+
     const PRIORITY = ['BTC', 'ETH', 'SOL'];
     // 数据停更的一律沉底（它们的分数来自过期行情，不该参与任何排序）
     results.sort((a,b) => {
@@ -1186,11 +1249,15 @@ app.get('/api/crypto/market', async (req, res) => {
     // 一个都没成 → 上游把异常吞成了 null，这里必须报出原因，否则前端只能显示「暂无数据」
     if (results.length === 0) {
       const err = binance.getLastError();
+      const detail = [
+        err ? `${err.symbol} ${err.action}: ${err.message}` : null,
+        feedError ? `行情快照拉取失败：${feedError}` : (feed ? '行情快照里没有可用币种' : '行情快照未发布'),
+      ].filter(Boolean).join('；');
       res.write(`data: ${JSON.stringify({
         type: 'error',
         message: '行情源不可用',
-        source: binance.BINANCE_BASE,
-        detail: err ? `${err.symbol} ${err.action}: ${err.message}` : '27 个交易对全部取数失败，且未记录到具体异常',
+        source: CRYPTO_FEED_URL,
+        detail,
       })}\n\n`);
     }
     res.write(`data: ${JSON.stringify({type:'done', data:results})}\n\n`);
@@ -1200,6 +1267,8 @@ app.get('/api/crypto/market', async (req, res) => {
 
 app.get('/api/crypto/ticker/:symbol', async (req, res) => {
   try {
+    const { feed } = await loadCryptoFeed();
+    binance.setMarketFeed(feed);
     const t = await binance.getTicker(req.params.symbol.toUpperCase()+'USDT');
     const klines = await binance.getKlines(req.params.symbol.toUpperCase()+'USDT','1d',100);
     // 指标只用已收盘 K 线，与 /api/crypto/market 同口径
