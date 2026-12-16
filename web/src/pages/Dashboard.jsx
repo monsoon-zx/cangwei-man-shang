@@ -39,7 +39,7 @@ function IndexCard({ item }) {
 function MiniBar({ label, score, color }) {
   return (
       <div style={{ flex: 1, textAlign: 'center' }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>{Number(score).toFixed(2)}</div>
+      <div style={{ fontSize: 13, fontWeight: 700, color: '#1A1A1E', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>{Number(score).toFixed(2)}</div>
       <Text type="secondary" style={{ fontSize: 10 }}>{label}</Text>
       <Progress percent={score} showInfo={false} strokeColor={color} size="small" style={{ marginTop: 2 }} />
     </div>
@@ -83,10 +83,8 @@ export default function Dashboard() {
       type: 'gauge',
       startAngle: 210, endAngle: -30,
       min: 0, max: 100, radius: '95%', center: ['50%','62%'],
-      progress: { show: true, width: 12, roundCap: true },
-      axisLine: { lineStyle: { width: 12, roundCap: true, color: [
-        [0.2, '#12b76a'], [0.35, '#32d583'], [0.55, '#fac515'], [0.7, '#f79009'], [0.85, '#f04438'], [1, '#d92d20']
-      ]}},
+      progress: { show: true, width: 10, roundCap: true, itemStyle: { color: t.color } },
+      axisLine: { lineStyle: { width: 10, roundCap: true, color: [[1, '#EEF1F6']] } },
       pointer: { length: '46%', width: 2, itemStyle: { color: '#344054' } },
       anchor: { show: true, size: 6, itemStyle: { color: '#fff', borderColor: '#344054', borderWidth: 2 } },
       axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
@@ -113,7 +111,7 @@ export default function Dashboard() {
     series: [{
       type: 'bar', data: sectorsForChart.map(s => ({
         value: +(s.change_pct||0).toFixed(2),
-        itemStyle: { color: (s.change_pct||0) >= 0 ? '#EF4444' : '#22C55E', borderRadius: (s.change_pct||0) >= 0 ? [0,3,3,0] : [3,0,0,3] }
+        itemStyle: { color: (s.change_pct||0) >= 0 ? '#E25C55' : '#2A9D7C', borderRadius: (s.change_pct||0) >= 0 ? [0,3,3,0] : [3,0,0,3] }
       })),
       barWidth: 10,
       label: { show: true, position: 'right', formatter: '{c}%', fontSize: 9, color: '#667085', fontWeight: 500 },

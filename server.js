@@ -133,12 +133,12 @@ app.get('/api/market/overview', async (req, res) => {
     let sentimentScore = 50; if (avgIdxPct > 1.5) sentimentScore = 80; else if (avgIdxPct > 0.5) sentimentScore = 65; else if (avgIdxPct > -0.3) sentimentScore = 50; else if (avgIdxPct > -1) sentimentScore = 35; else if (avgIdxPct > -2) sentimentScore = 25; else sentimentScore = 15;
     const temp = Math.round(valuationScore * 0.30 + moneyScore * 0.35 + trendScore * 0.20 + sentimentScore * 0.15);
     let tempDesc, suggestedPos, tempColor;
-    if (temp < 20) { tempDesc = '极度寒冷(地量见底)'; suggestedPos = '80-100%'; tempColor = '#12b76a'; } else if (temp < 35) { tempDesc = '偏冷(低估区间)'; suggestedPos = '60-80%'; tempColor = '#32d583'; } else if (temp < 55) { tempDesc = '温(估值合理)'; suggestedPos = '40-60%'; tempColor = '#fac515'; } else if (temp < 70) { tempDesc = '偏热(资金活跃)'; suggestedPos = '20-40%'; tempColor = '#f79009'; } else if (temp < 85) { tempDesc = '过热(警惕回调)'; suggestedPos = '10-20%'; tempColor = '#f04438'; } else { tempDesc = '🔥亢奋泡沫(减仓)'; suggestedPos = '0-10%'; tempColor = '#d92d20'; }
+    if (temp < 20) { tempDesc = '极度寒冷(地量见底)'; suggestedPos = '80-100%'; tempColor = '#2E9E7E'; } else if (temp < 35) { tempDesc = '偏冷(低估区间)'; suggestedPos = '60-80%'; tempColor = '#5FB58D'; } else if (temp < 55) { tempDesc = '温(估值合理)'; suggestedPos = '40-60%'; tempColor = '#D9A93F'; } else if (temp < 70) { tempDesc = '偏热(资金活跃)'; suggestedPos = '20-40%'; tempColor = '#DF8A52'; } else if (temp < 85) { tempDesc = '过热(警惕回调)'; suggestedPos = '10-20%'; tempColor = '#DC6359'; } else { tempDesc = '🔥亢奋泡沫(减仓)'; suggestedPos = '0-10%'; tempColor = '#C44545'; }
     const tempBreakdown = [
-      { label: '估值', score: valuationScore, weight: '30%', detail: `PE中位数 ${medianPE.toFixed(1)}x`, color: '#12b76a' },
-      { label: '资金', score: moneyScore, weight: '35%', detail: `成交${totalAmount}亿 抱团${conc}%`, color: '#2e90fa' },
-      { label: '趋势', score: trendScore, weight: '20%', detail: `均线位置`, color: '#f79009' },
-      { label: '情绪', score: sentimentScore, weight: '15%', detail: `均涨${avgIdxPct?.toFixed(1)||0}% ${upIndices}涨`, color: '#9e77ed' },
+      { label: '估值', score: valuationScore, weight: '30%', detail: `PE中位数 ${medianPE.toFixed(1)}x`, color: '#2E9E7E' },
+      { label: '资金', score: moneyScore, weight: '35%', detail: `成交${totalAmount}亿 抱团${conc}%`, color: '#4E7FE8' },
+      { label: '趋势', score: trendScore, weight: '20%', detail: `均线位置`, color: '#DFA14A' },
+      { label: '情绪', score: sentimentScore, weight: '15%', detail: `均涨${avgIdxPct?.toFixed(1)||0}% ${upIndices}涨`, color: '#8E7FD6' },
     ];
     const signalCounts = { buy: 0, watch: 0, hold: 0, sell: 0 };
     scores.forEach(s => { if (signalCounts[s.signal] !== undefined) signalCounts[s.signal]++; });
