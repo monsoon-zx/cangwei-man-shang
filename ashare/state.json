@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "initial_capital": 1000000.0,
-  "cash": 405462.76,
+  "cash": 286347.54000000004,
   "positions": {
     "002194": {
       "name": "武汉凡谷",
@@ -10,7 +10,7 @@
       "entry_price": 8.7,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 8.7
+      "last_price": 8.59
     },
     "002396": {
       "name": "星网锐捷",
@@ -19,7 +19,7 @@
       "entry_price": 24.66,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 23.75
+      "last_price": 23.69
     },
     "002635": {
       "name": "安洁科技",
@@ -28,7 +28,7 @@
       "entry_price": 12.4,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 12.9
+      "last_price": 13.17
     },
     "002841": {
       "name": "视源股份",
@@ -37,7 +37,7 @@
       "entry_price": 40.84,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 42.89
+      "last_price": 43.21
     },
     "301308": {
       "name": "江波龙",
@@ -46,27 +46,36 @@
       "entry_price": 198.38,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 196.92
+      "last_price": 197.99
+    },
+    "000063": {
+      "name": "中兴通讯",
+      "track": "光模块",
+      "shares": 4400,
+      "entry_price": 27.05,
+      "entry_date": "2026-12-16",
+      "halt_below": null,
+      "last_price": 27.27
     }
   },
-  "last_signal_date": "2026-12-14",
-  "last_exec_date": "2026-12-15",
+  "last_signal_date": "2026-12-15",
+  "last_exec_date": "2026-12-16",
   "pending": {
-    "signal_date": "2026-12-15",
+    "signal_date": "2026-12-16",
     "items": [
       {
         "code": "301308",
         "name": "江波龙",
         "track": "半导体/芯片",
-        "score": 89.72,
+        "score": 90.04,
         "rating": "Buy",
-        "weight_pct": 11.4
+        "weight_pct": 11.18
       },
       {
         "code": "002635",
         "name": "安洁科技",
         "track": "消费电子",
-        "score": 86.09,
+        "score": 87.17,
         "rating": "Buy",
         "weight_pct": 12.0
       },
@@ -74,7 +83,7 @@
         "code": "002841",
         "name": "视源股份",
         "track": "消费电子",
-        "score": 83.3,
+        "score": 83.58,
         "rating": "Buy",
         "weight_pct": 12.0
       },
@@ -82,15 +91,7 @@
         "code": "002194",
         "name": "武汉凡谷",
         "track": "光模块",
-        "score": 72.45,
-        "rating": "Watch",
-        "weight_pct": 12.0
-      },
-      {
-        "code": "000063",
-        "name": "中兴通讯",
-        "track": "光模块",
-        "score": 67.26,
+        "score": 70.66,
         "rating": "Watch",
         "weight_pct": 12.0
       },
@@ -98,9 +99,17 @@
         "code": "002396",
         "name": "星网锐捷",
         "track": "光模块",
-        "score": 66.23,
+        "score": 69.7,
         "rating": "Watch",
-        "weight_pct": 10.58
+        "weight_pct": 10.51
+      },
+      {
+        "code": "000063",
+        "name": "中兴通讯",
+        "track": "光模块",
+        "score": 66.69,
+        "rating": "Watch",
+        "weight_pct": 12.0
       }
     ]
   },
@@ -144,6 +153,16 @@
       "turnover_pct": 0.0,
       "cost": 0,
       "ret_pct": 0.503
+    },
+    {
+      "date": "2026-12-16",
+      "equity": 1008265.54,
+      "cash": 286347.54,
+      "position_value": 721918.0,
+      "n_positions": 6,
+      "turnover_pct": 5.91,
+      "cost": 95.22,
+      "ret_pct": 0.827
     }
   ],
   "benchmarks": [
@@ -182,6 +201,18 @@
       "cum_bm_full": 100.7631,
       "cum_bm_track": 101.1021,
       "cum_bm_sel_ew": 100.4741
+    },
+    {
+      "date": "2026-12-16",
+      "bm_full_pct": 0.259,
+      "bm_track_pct": 0.596,
+      "bm_sel_ew_pct": 0.373,
+      "n_full": 600,
+      "n_track": 375,
+      "n_sel": 5,
+      "cum_bm_full": 101.0239,
+      "cum_bm_track": 101.7049,
+      "cum_bm_sel_ew": 100.849
     }
   ],
   "trades": [
@@ -244,13 +275,26 @@
       "amount": 119028.0,
       "cost": 95.22,
       "reason": "桶Top1 Buy 评分88.2"
+    },
+    {
+      "date": "2026-12-16",
+      "code": "000063",
+      "name": "中兴通讯",
+      "track": "光模块",
+      "side": "buy",
+      "shares": 4400,
+      "price": 27.05,
+      "amount": 119020.0,
+      "cost": 95.22,
+      "reason": "桶Top1 Watch 评分67.3"
     }
   ],
-  "run_count": 7,
-  "signals_processed": 3,
+  "run_count": 8,
+  "signals_processed": 4,
   "pool_built_date": "2026-12-09",
   "first_signal_date": "2026-12-10",
   "last_sel_codes": [
+    "000063",
     "002194",
     "002396",
     "002635",
