@@ -43,6 +43,8 @@ style.textContent = `
     padding: 12px 0 !important;
   }
   .ant-card-body { padding: 18px !important; }
+  /* 首页 7 张指数卡：每张只有 ~110px 宽，全局 18px 内边距会把两位小数点位挤出卡片 */
+  .mini-chart-card .ant-card-body { padding: 10px 12px !important; }
   .ant-statistic-title {
     font-size: 11px !important;
     color: #8E8E93 !important;

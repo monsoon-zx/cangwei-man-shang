@@ -24,15 +24,13 @@ function IndexCard({ item }) {
   const isUp = item.pct_chg >= 0;
   const color = isUp ? 'var(--up)' : 'var(--down)';
   return (
-    <Card className="mini-chart-card" bodyStyle={{ padding: '12px 14px' }} style={{ height: '100%' }}>
-      <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, display: 'block', marginBottom: 4 }}>{item.name}</Text>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <span style={{ fontSize: 18, fontWeight: 700, color: '#1A1A1E', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
-          {item.close?.toFixed(2)}
-        </span>
-        <span style={{ fontSize: 12, fontWeight: 600, color, whiteSpace: 'nowrap' }}>
-          {isUp ? '+' : ''}{item.pct_chg?.toFixed(2)}%
-        </span>
+    <Card className="mini-chart-card" style={{ height: '100%' }}>
+      <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, display: 'block', whiteSpace: 'nowrap' }}>{item.name}</Text>
+      <div style={{ fontSize: 16, lineHeight: 1.35, fontWeight: 700, color: '#1A1A1E', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', letterSpacing: '-0.02em' }}>
+        {item.close?.toFixed(2)}
+      </div>
+      <div style={{ fontSize: 11, lineHeight: 1.3, fontWeight: 600, color, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+        {isUp ? '+' : ''}{item.pct_chg?.toFixed(2)}%
       </div>
     </Card>
   );
@@ -89,12 +87,12 @@ export default function Dashboard() {
       axisLine: { lineStyle: { width: 12, roundCap: true, color: [
         [0.2, '#12b76a'], [0.35, '#32d583'], [0.55, '#fac515'], [0.7, '#f79009'], [0.85, '#f04438'], [1, '#d92d20']
       ]}},
-      pointer: { length: '50%', width: 2, itemStyle: { color: '#344054' } },
-      anchor: { show: true, size: 8, itemStyle: { color: '#fff', borderColor: '#344054', borderWidth: 2 } },
+      pointer: { length: '46%', width: 2, itemStyle: { color: '#344054' } },
+      anchor: { show: true, size: 6, itemStyle: { color: '#fff', borderColor: '#344054', borderWidth: 2 } },
       axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
       title: { show: false },
       detail: {
-        valueAnimation: true, fontSize: 26, fontWeight: 700, offsetCenter: [0,'-5%'],
+        valueAnimation: true, fontSize: 23, fontWeight: 700, offsetCenter: [0,'30%'],
         formatter: () => t.value + '°', color: t.color, fontFamily: 'Inter',
       },
       data: [{ value: t.value }],
@@ -194,10 +192,15 @@ export default function Dashboard() {
         </Button>
       </div>
 
-      {/* 指数一行 */}
-      <Row gutter={[8,8]} style={{ marginBottom: 12 }}>
-        {data.indices.map((idx, i) => <Col xs={12} sm={12} md={6} lg={6} xl={Math.floor(24/data.indices.length)} key={idx.code}><IndexCard item={idx} /></Col>)}
-      </Row>
+      {/* 指数一行：7 张卡等分；窄屏自动折行，不靠 Col 的 24 栅格硬除（7 除不尽会留空列） */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(104px, 1fr))',
+        gap: 8,
+        marginBottom: 12,
+      }}>
+        {data.indices.map(idx => <IndexCard key={idx.code} item={idx} />)}
+      </div>
 
       {/* 温度计6 + 信号分布(含行业涨跌)18  等分 */}
       <Row gutter={[10,10]} style={{ marginBottom: 12 }}>
@@ -268,7 +271,7 @@ export default function Dashboard() {
                 const count = data.signal_counts[key] || 0;
                 const pct = Math.round(count/signalTotal*100);
                 return (
-                  <Col key={key}>
+                  <Col key={key} span={6}>
                     <div style={{ fontSize: 22, fontWeight: 700, color: meta.color, fontFamily: 'var(--font-mono)', lineHeight: 1 }}>{count}</div>
                     <div className={'signal-badge signal-'+key} style={{ margin: '6px auto 2px', fontSize: 10 }}>
                       {meta.label}
