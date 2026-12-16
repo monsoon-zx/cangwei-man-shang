@@ -36,16 +36,23 @@ function IndexCard({ item }) {
   );
 }
 
-function BreakdownBar({ label, score, color }) {
+function BreakdownBar({ label, score, color, weight, detail, contribution }) {
   const pct = Math.max(0, Math.min(100, Number(score) || 0));
+  const tip = `${label} ${pct.toFixed(2)} 分 × ${weight} = ${Number(contribution || 0).toFixed(2)}°` + (detail ? `（${detail}）` : '');
   return (
-    <div style={{ flex: 1, minWidth: 0 }}>
-      <div style={{ fontSize: 10, color: '#8E8E93', lineHeight: 1.3, whiteSpace: 'nowrap' }}>{label}</div>
-      <div style={{ fontSize: 12, fontWeight: 600, color: '#344054', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.35 }}>{Number(score).toFixed(2)}</div>
-      <div style={{ height: 3, borderRadius: 2, background: '#EEF1F6', marginTop: 4, overflow: 'hidden' }}>
-        <div style={{ width: pct + '%', height: '100%', borderRadius: 2, background: color }} />
+    <Tooltip title={tip}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2, whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: 10, color: '#8E8E93', lineHeight: 1.3 }}>{label}</span>
+          <span style={{ fontSize: 9, color: '#98A2B3', lineHeight: 1.3 }}>{weight}</span>
+        </div>
+        <div style={{ fontSize: 12, fontWeight: 600, color: '#344054', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.35 }}>{pct.toFixed(2)}</div>
+        <div style={{ height: 3, borderRadius: 2, background: '#EEF1F6', marginTop: 4, overflow: 'hidden' }}>
+          <div style={{ width: pct + '%', height: '100%', borderRadius: 2, background: color }} />
+        </div>
+        <div style={{ fontSize: 9, color: '#98A2B3', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', marginTop: 3, lineHeight: 1.2, whiteSpace: 'nowrap' }}>+{Number(contribution || 0).toFixed(2)}°</div>
       </div>
-    </div>
+    </Tooltip>
   );
 }
 
@@ -80,15 +87,31 @@ export default function Dashboard() {
   const t = data.temperature;
   const amountWanYi = (t.total_amount / 10000).toFixed(2);
 
-  // 温度计gauge：不用指针 —— 进度弧直接走到分数位置，弧端加一个同色描边滑块圆点；内侧刻度 + 0~100 标尺
+  // 四维加权分解：贡献 = 分数 × 权重，四段贡献之和即总分（弧长按各自贡献分段着色）
+  const tempParts = (t.breakdown || []).map(b => {
+    const w = parseFloat(b.weight) > 0 ? parseFloat(b.weight) / 100 : 0;
+    const score = Math.max(0, Math.min(100, Number(b.score) || 0));
+    return { ...b, w, contribution: score * w };
+  });
+  // 仪表盘轴线段：[累计贡献/100, 该维颜色]，最后补灰轨到 100
+  const arcStops = [];
+  let acc = 0;
+  for (const p of tempParts) {
+    if (p.contribution <= 0) continue;
+    acc += p.contribution;
+    arcStops.push([Math.min(1, acc / 100), p.color]);
+  }
+  if (acc < 100) arcStops.push([1, '#EEF1F6']);
+
+  // 温度计gauge：不用指针 —— 弧长 = 四维加权贡献，按维度分段着色，拼起来就是总分
   const tempOption = {
     series: [{
       type: 'gauge',
       startAngle: 210, endAngle: -30,
       min: 0, max: 100, splitNumber: 5,
       radius: '92%', center: ['50%', '58%'],
-      axisLine: { roundCap: true, lineStyle: { width: 9, color: [[1, '#EEF1F6']] } },
-      progress: { show: true, width: 9, roundCap: true, itemStyle: { color: t.color } },
+      axisLine: { roundCap: false, lineStyle: { width: 9, color: arcStops } },
+      progress: { show: false },
       axisTick: {
         show: true, distance: 5, length: 3, splitNumber: 4,
         lineStyle: { color: '#D5DAE3', width: 1 },
@@ -101,13 +124,13 @@ export default function Dashboard() {
         show: true, distance: 19, color: '#98A2B3', fontSize: 9, fontFamily: 'Inter',
         formatter: v => (v % 20 === 0 ? v : ''),
       },
-      // 无指针、无节点：圆头进度弧的末端直接就是当前分数
+      // 无指针、无节点：弧长就是四维加权贡献之和，与下方四列同色对应
       pointer: { show: false },
       anchor: { show: false },
       title: { show: false },
       detail: {
         valueAnimation: true, fontSize: 30, fontWeight: 700, offsetCenter: [0, '26%'],
-        formatter: () => t.value + '°', color: t.color, fontFamily: 'Inter',
+        formatter: () => t.value + '°', color: '#1A1A1E', fontFamily: 'Inter',
       },
       data: [{ value: t.value }],
     }],
@@ -264,9 +287,9 @@ export default function Dashboard() {
                 <div style={{ fontSize: 21, fontWeight: 700, color: 'var(--accent)', fontFamily: 'var(--font-mono)', lineHeight: 1.3, whiteSpace: 'nowrap' }}>{t.suggested_position}</div>
               </div>
             </div>
-            {/* 四维分解：标签在上、分数居中、3px 细条（窄卡也不挤） */}
+            {/* 四维分解：标签+权重、分数、3px 细条、加权贡献（四项相加 = 温度） */}
             <div style={{ display:'flex', gap: 8, paddingTop: 10, borderTop: '1px solid #F0F1F4' }}>
-              {(t.breakdown||[]).map(b => <BreakdownBar key={b.label} {...b} />)}
+              {tempParts.map(b => <BreakdownBar key={b.label} {...b} />)}
             </div>
           </Card>
         </Col>
