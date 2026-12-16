@@ -45,6 +45,16 @@ style.textContent = `
   .ant-card-body { padding: 18px !important; }
   /* 首页 7 张指数卡：每张只有 ~110px 宽，全局 18px 内边距会把两位小数点位挤出卡片 */
   .mini-chart-card .ant-card-body { padding: 10px 12px !important; }
+  /* 市场温度卡：卡片被右侧高卡拉伸，表体撑满并三段分配（仪表/数值/四维） */
+  .temp-card { display: flex !important; flex-direction: column !important; }
+  .temp-card .ant-card-body {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 6px 14px 12px !important;
+  }
   .ant-statistic-title {
     font-size: 11px !important;
     color: #8E8E93 !important;

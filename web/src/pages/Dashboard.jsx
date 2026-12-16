@@ -36,12 +36,15 @@ function IndexCard({ item }) {
   );
 }
 
-function MiniBar({ label, score, color }) {
+function BreakdownBar({ label, score, color }) {
+  const pct = Math.max(0, Math.min(100, Number(score) || 0));
   return (
-      <div style={{ flex: 1, textAlign: 'center' }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color: '#1A1A1E', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>{Number(score).toFixed(2)}</div>
-      <Text type="secondary" style={{ fontSize: 10 }}>{label}</Text>
-      <Progress percent={score} showInfo={false} strokeColor={color} size="small" style={{ marginTop: 2 }} />
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ fontSize: 10, color: '#8E8E93', lineHeight: 1.3, whiteSpace: 'nowrap' }}>{label}</div>
+      <div style={{ fontSize: 12, fontWeight: 600, color: '#344054', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.35 }}>{Number(score).toFixed(2)}</div>
+      <div style={{ height: 3, borderRadius: 2, background: '#EEF1F6', marginTop: 4, overflow: 'hidden' }}>
+        <div style={{ width: pct + '%', height: '100%', borderRadius: 2, background: color }} />
+      </div>
     </div>
   );
 }
@@ -90,7 +93,7 @@ export default function Dashboard() {
       axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
       title: { show: false },
       detail: {
-        valueAnimation: true, fontSize: 23, fontWeight: 700, offsetCenter: [0,'30%'],
+        valueAnimation: true, fontSize: 26, fontWeight: 700, offsetCenter: [0,'30%'],
         formatter: () => t.value + '°', color: t.color, fontFamily: 'Inter',
       },
       data: [{ value: t.value }],
@@ -227,24 +230,30 @@ export default function Dashboard() {
                 </div>
               }><InfoCircleOutlined style={{color:'#8E8E93',fontSize:13}}/></Tooltip>
             }
-            bodyStyle={{ padding: '0 14px 10px' }}
+            className="temp-card"
             style={{ height: '100%' }}
           >
-            <div style={{ display:'flex', alignItems:'center' }}>
-              <ReactECharts option={tempOption} style={{ width: isMobile ? 130 : 160, height: isMobile ? 120 : 140, flexShrink: 0 }} />
-              <div style={{ flex: 1, paddingLeft: 4 }}>
-                <div style={{ marginBottom: 6, textAlign:'center' }}>
-                  <Text type="secondary" style={{ fontSize: 11 }}>全市场成交 <Text strong style={{fontSize:15,color:'#1A1A1E',fontFamily:'var(--font-mono)',margin:'0 2px'}}>{amountWanYi}</Text>万亿</Text>
+            {/* 温度计居中 */}
+            <div style={{ display:'flex', justifyContent:'center' }}>
+              <ReactECharts option={tempOption} style={{ width: 204, height: 190 }} />
+            </div>
+            {/* 成交额 + 建议仓位：两列放大 */}
+            <div style={{ display:'flex', gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0, textAlign:'center', padding:'2px 0' }}>
+                <div style={{ fontSize: 11, color: '#8E8E93', lineHeight: 1.4 }}>全市场成交</div>
+                <div style={{ lineHeight: 1.3, whiteSpace:'nowrap' }}>
+                  <span style={{ fontSize: 23, fontWeight: 700, color: '#1A1A1E', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>{amountWanYi}</span>
+                  <span style={{ fontSize: 12, color: '#8E8E93', marginLeft: 3 }}>万亿</span>
                 </div>
-                <Tag style={{
-                  display:'block',textAlign:'center',fontSize:12,fontWeight:600,padding:'4px 0',borderRadius:16,
-                  background:'var(--accent-soft)',color:'var(--accent)',border:'none',marginBottom:10,
-                }}>建议仓位 {t.suggested_position}</Tag>
+              </div>
+              <div style={{ flex: 1, minWidth: 0, textAlign:'center', padding:'2px 0', borderRadius: 12, background: 'var(--accent-soft)' }}>
+                <div style={{ fontSize: 11, color: 'var(--accent)', opacity: 0.75, lineHeight: 1.4 }}>建议仓位</div>
+                <div style={{ fontSize: 21, fontWeight: 700, color: 'var(--accent)', fontFamily: 'var(--font-mono)', lineHeight: 1.3, whiteSpace: 'nowrap' }}>{t.suggested_position}</div>
               </div>
             </div>
-            {/* 四维分解横排 */}
-            <div style={{ display: 'flex', gap: 8 }}>
-              {(t.breakdown||[]).map(b => <MiniBar key={b.label} {...b} />)}
+            {/* 四维分解：标签在上、分数居中、3px 细条（窄卡也不挤） */}
+            <div style={{ display:'flex', gap: 8, paddingTop: 10, borderTop: '1px solid #F0F1F4' }}>
+              {(t.breakdown||[]).map(b => <BreakdownBar key={b.label} {...b} />)}
             </div>
           </Card>
         </Col>
