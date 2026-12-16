@@ -101,11 +101,8 @@ export default function Dashboard() {
         show: true, distance: 19, color: '#98A2B3', fontSize: 9, fontFamily: 'Inter',
         formatter: v => (v % 20 === 0 ? v : ''),
       },
-      // 指针位置改成滑块圆点：icon=circle 放在半径 100% 处，随数值旋转到弧端
-      pointer: {
-        icon: 'circle', width: 13, length: 13, offsetCenter: [0, '-94.5%'],
-        itemStyle: { color: '#fff', borderColor: t.color, borderWidth: 3 },
-      },
+      // 无指针、无节点：圆头进度弧的末端直接就是当前分数
+      pointer: { show: false },
       anchor: { show: false },
       title: { show: false },
       detail: {
