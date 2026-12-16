@@ -161,7 +161,7 @@ export default function Dashboard() {
   const formatPct = (v) => v === null || v === undefined ? '-' : (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
 
   const topCols = [
-    { title: '#', width: 32, align: 'center', render: (_, __, i) => (
+    { title: '#', width: 48, align: 'center', render: (_, __, i) => (
       <span style={{
         width: 20, height: 20, borderRadius: 5, display: 'inline-flex',
         alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700,
@@ -175,20 +175,20 @@ export default function Dashboard() {
         <div style={{ fontSize: 10, color: '#8E8E93', fontFamily: 'var(--font-mono)' }}>{r.code}</div>
       </div>
     )},
-    { title: '现价', dataIndex: 'close', align: 'right', width: 72,
-      render: (v, r) => <Text style={{ fontWeight: 600, fontSize: 13, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: pctColor(r.pct_chg) }}>{v?.toFixed(2)}</Text>
+    { title: '现价', dataIndex: 'close', align: 'right', width: 84,
+      render: (v, r) => <Text style={{ fontWeight: 600, fontSize: 13, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: pctColor(r.pct_chg), whiteSpace: 'nowrap' }}>{v?.toFixed(2)}</Text>
     },
-    { title: '今日', dataIndex: 'pct_chg', align: 'right', width: 68,
-      render: v => <Text style={{ fontWeight: 600, fontSize: 12, fontFamily: 'var(--font-mono)', color: pctColor(v) }}>{formatPct(v)}</Text>,
+    { title: '今日', dataIndex: 'pct_chg', align: 'right', width: 88,
+      render: v => <Text style={{ fontWeight: 600, fontSize: 12, fontFamily: 'var(--font-mono)', color: pctColor(v), whiteSpace: 'nowrap' }}>{formatPct(v)}</Text>,
       sorter: (a,b) => (a.pct_chg||0) - (b.pct_chg||0),
     },
-    { title: '7日', dataIndex: 'pct_7d', align: 'right', width: 68,
-      render: v => <Text style={{ fontWeight: 600, fontSize: 12, fontFamily: 'var(--font-mono)', color: pctColor(v) }}>{formatPct(v)}</Text>,
+    { title: '7日', dataIndex: 'pct_7d', align: 'right', width: 88,
+      render: v => <Text style={{ fontWeight: 600, fontSize: 12, fontFamily: 'var(--font-mono)', color: pctColor(v), whiteSpace: 'nowrap' }}>{formatPct(v)}</Text>,
       sorter: (a,b) => (a.pct_7d||0) - (b.pct_7d||0),
     },
-    { title: 'PE', dataIndex: 'pe', align: 'right', width: 54,
-      render: v => <Text type="secondary" style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}>{v?.toFixed(2)}x</Text> },
-    { title: '综合分', dataIndex: 'total_score', width: 120, align: 'center',
+    { title: 'PE', dataIndex: 'pe', align: 'right', width: 92,
+      render: v => <Text type="secondary" style={{ fontSize: 12, fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>{v?.toFixed(2)}x</Text> },
+    { title: '综合分', dataIndex: 'total_score', width: 128, align: 'center',
       sorter: (a,b)=>a.total_score-b.total_score, defaultSortOrder: 'descend',
       render: v => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -200,7 +200,7 @@ export default function Dashboard() {
         </div>
       )
     },
-    { title: '分项', align: 'center', width: 90, render: (_, r) => (
+    { title: '分项', align: 'center', width: 172, render: (_, r) => (
       <Space size={3}>
         <Tooltip title="盈利动量"><span style={{ fontSize: 11, color: 'var(--down)', fontWeight: 600 }}>{Number(r.quality).toFixed(2)}</span></Tooltip>
         <Text type="secondary" style={{ fontSize: 9 }}>·</Text>
@@ -209,7 +209,7 @@ export default function Dashboard() {
         <Tooltip title="资金面(观察位)"><span style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600 }}>{Number(r.technical).toFixed(2)}</span></Tooltip>
       </Space>
     )},
-    { title: '信号', dataIndex: 'signal', width: 84, align: 'center',
+    { title: '信号', dataIndex: 'signal', width: 88, align: 'center',
       render: s => <span className={'signal-badge signal-'+s} style={{whiteSpace:'nowrap'}}>{signalMeta[s]?.label}</span>
     },
   ];
@@ -376,11 +376,12 @@ export default function Dashboard() {
       >
         <Table
           columns={topCols}
+          className="top-stocks-table"
           dataSource={data.top_stocks}
           rowKey="code"
           pagination={false}
           size={isMobile ? "small" : "middle"}
-          scroll={{ x: isMobile ? 650 : undefined }}
+          scroll={{ x: 920 }}
           onRow={(r) => ({ style: { cursor: 'pointer' }, onClick: () => navigate('/stock/' + r.code) })}
         />
       </Card>

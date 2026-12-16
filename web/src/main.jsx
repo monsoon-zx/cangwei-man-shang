@@ -83,6 +83,13 @@ style.textContent = `
     padding: 10px 12px !important;
   }
   .ant-table-tbody > tr:hover > td { background: #F8FAFC !important; }
+  /* TOP 10 推荐表：数字列更宽、列间距加大，数值一行不折行 */
+  .top-stocks-table .ant-table-thead > tr > th,
+  .top-stocks-table .ant-table-tbody > tr > td {
+    white-space: nowrap !important;
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
   .ant-tag {
     border-radius: 20px !important;
     font-size: 11px !important;
@@ -189,12 +196,12 @@ style.textContent = `
     50% { opacity: 0.7; box-shadow: 0 0 0 4px rgba(34,197,94,0); }
   }
   .live-pill {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 2px 8px; border-radius: 20px;
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 18px; padding: 0 6px; border-radius: 9px;
     background: rgba(34,197,94,0.08);
-    font-size: 10px; color: #16A34A; font-weight: 600;
+    font-size: 9px; color: #16A34A; font-weight: 600;
     font-family: 'SF Mono', Menlo, monospace;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.06em; line-height: 18px;
   }
 
   /* Skeleton */
