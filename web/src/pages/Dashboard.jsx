@@ -80,38 +80,36 @@ export default function Dashboard() {
   const t = data.temperature;
   const amountWanYi = (t.total_amount / 10000).toFixed(2);
 
-  // 温度计gauge：外圈轨道 + 进度弧，内侧刻度/分度线与 0~100 标尺，深色细指针 + 同色圆心
+  // 温度计gauge：不用指针 —— 进度弧直接走到分数位置，弧端加一个同色描边滑块圆点；内侧刻度 + 0~100 标尺
   const tempOption = {
     series: [{
       type: 'gauge',
       startAngle: 210, endAngle: -30,
       min: 0, max: 100, splitNumber: 5,
       radius: '92%', center: ['50%', '58%'],
-      axisLine: { roundCap: true, lineStyle: { width: 8, color: [[1, '#EEF1F6']] } },
-      progress: { show: true, width: 8, roundCap: true, itemStyle: { color: t.color } },
+      axisLine: { roundCap: true, lineStyle: { width: 9, color: [[1, '#EEF1F6']] } },
+      progress: { show: true, width: 9, roundCap: true, itemStyle: { color: t.color } },
       axisTick: {
-        show: true, distance: 4, length: 3, splitNumber: 4,
+        show: true, distance: 5, length: 3, splitNumber: 4,
         lineStyle: { color: '#D5DAE3', width: 1 },
       },
       splitLine: {
-        show: true, distance: 4, length: 7,
+        show: true, distance: 5, length: 7,
         lineStyle: { color: '#AEB6C4', width: 1.4 },
       },
       axisLabel: {
-        show: true, distance: 18, color: '#98A2B3', fontSize: 9, fontFamily: 'Inter',
+        show: true, distance: 19, color: '#98A2B3', fontSize: 9, fontFamily: 'Inter',
         formatter: v => (v % 20 === 0 ? v : ''),
       },
+      // 指针位置改成滑块圆点：icon=circle 放在半径 100% 处，随数值旋转到弧端
       pointer: {
-        length: '52%', width: 3.6,
-        itemStyle: { color: '#1F2430', shadowColor: 'rgba(31,36,48,0.18)', shadowBlur: 4, shadowOffsetY: 1 },
-      },
-      anchor: {
-        show: true, size: 11, showAbove: true,
+        icon: 'circle', width: 13, length: 13, offsetCenter: [0, '-94.5%'],
         itemStyle: { color: '#fff', borderColor: t.color, borderWidth: 3 },
       },
+      anchor: { show: false },
       title: { show: false },
       detail: {
-        valueAnimation: true, fontSize: 25, fontWeight: 700, offsetCenter: [0, '34%'],
+        valueAnimation: true, fontSize: 30, fontWeight: 700, offsetCenter: [0, '26%'],
         formatter: () => t.value + '°', color: t.color, fontFamily: 'Inter',
       },
       data: [{ value: t.value }],
