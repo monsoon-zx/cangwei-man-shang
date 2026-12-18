@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-18T19:48:23+08:00",
- "generated_at_text": "2026-12-18 19:48",
+ "generated_at": "2026-12-18T20:08:30+08:00",
+ "generated_at_text": "2026-12-18 20:08",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -11,27 +11,42 @@
    "desc": "收盘后打分 → 上传线上 → K线直传 → 重点赛道日报",
    "installed": true,
    "schedule": "工作日 20:00",
-   "next_run": "2026-12-18 20:00",
-   "next_in_min": 11,
-   "state": "pending",
-   "note": "未到计划时间",
-   "last_run": null,
+   "next_run": "2026-12-21 20:00",
+   "next_in_min": 4311,
+   "state": "running",
+   "note": "运行中或中断",
+   "last_run": {
+    "state": "running",
+    "note": "运行中或中断",
+    "start": "2026-12-18 20:00:00",
+    "end": null,
+    "duration_s": null,
+    "runs_today": 1,
+    "log_tail": [
+     "[20:05:08]   近期 1800 只",
+     "[20:05:08]   按选股池白名单过滤：2160 → 600/600 只",
+     "[20:05:08] 补量：冷归档止于 2026-08-26，向 Baostock 取 2026-08-27 ~ 2026-12-18",
+     "login success!",
+     "[20:05:10]   Baostock 待补 600 只（2026-08-27 ~ 2026-12-18）",
+     "[20:07:59]     进度 300/600 只 | 22800 行 | 169s"
+    ]
+   },
    "outputs": [
     {
      "label": "今日打分快照",
-     "value": "未生成",
-     "as_of": null,
-     "ok": false
+     "value": "600 只",
+     "as_of": "2026-12-18",
+     "ok": true
     },
     {
      "label": "线上评分上传",
-     "value": "—",
-     "as_of": null,
-     "ok": false
+     "value": "600 条",
+     "as_of": "2026-12-18",
+     "ok": true
     },
     {
      "label": "线上K线直传",
-     "value": "—",
+     "value": "已跳过",
      "as_of": null,
      "ok": false
     },
@@ -50,7 +65,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-18 20:45",
-   "next_in_min": 56,
+   "next_in_min": 36,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -81,37 +96,37 @@
    "desc": "引擎推 K 线 → 下单清单 → 推脱敏简报",
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
-   "next_run": "2026-12-18 20:05",
-   "next_in_min": 16,
+   "next_run": "2026-12-19 00:05",
+   "next_in_min": 236,
    "state": "ok",
-   "note": "上次推进 2026-12-18 16:05:11（3.7 小时前）",
+   "note": "上次推进 2026-12-18 20:05:11（0.1 小时前）",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
-    "start": "2026-12-18 16:05:00",
-    "end": "2026-12-18 16:05:31",
-    "duration_s": 31,
-    "runs_today": 5,
+    "start": "2026-12-18 20:05:00",
+    "end": "2026-12-18 20:05:30",
+    "duration_s": 30,
+    "runs_today": 6,
     "log_tail": [
-     "[2026-12-18 16:05:12] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
-     "[2026-12-18 16:05:22] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
-     "[2026-12-18 16:05:22] 步骤2 退出码=0",
-     "[2026-12-18 16:05:22] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
-     "✅ 已推送 brief 分支：brief: 净值指数 131.16 / 回撤 -1.00% @ 2026-12-18 04:00:00 UTC",
-     "[2026-12-18 16:05:31] 步骤3 退出码=0"
+     "[2026-12-18 20:05:12] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
+     "[2026-12-18 20:05:19] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
+     "[2026-12-18 20:05:19] 步骤2 退出码=0",
+     "[2026-12-18 20:05:19] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
+     "✅ 已推送 brief 分支：brief: 净值指数 131.16 / 回撤 -1.00% @ 2026-12-18 08:00:00 UTC",
+     "[2026-12-18 20:05:30] 步骤3 退出码=0"
     ]
    },
    "outputs": [
     {
      "label": "策略权益",
      "value": "1,037,378 U · 2 仓",
-     "as_of": "2026-12-18 04:00:00",
+     "as_of": "2026-12-18 08:00:00",
      "ok": true
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2026-12-18 04:00:00 · 第 397 轮",
-     "as_of": "2026-12-18 04:00:00",
+     "value": "末根 2026-12-18 08:00:00 · 第 398 轮",
+     "as_of": "2026-12-18 08:00:00",
      "ok": true
     }
    ]
@@ -123,7 +138,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-18 22:00",
-   "next_in_min": 131,
+   "next_in_min": 111,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
@@ -131,12 +146,12 @@
     {
      "label": "脱敏简报（线上可取）",
      "value": "净值指数 131.16 · 回撤 -1.0%",
-     "as_of": "2026-12-18T16:05:26",
+     "as_of": "2026-12-18T20:05:23",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2026-12-18 04:00:00",
+     "value": "2026-12-18 08:00:00",
      "as_of": null,
      "ok": true
     }
