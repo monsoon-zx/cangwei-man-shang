@@ -2079,7 +2079,7 @@ function paperTrades(rows) {
       reason: paperText(row?.exit_reason ?? row?.reason),
       openedAt: paperText(row?.opened_at ?? row?.t_in),
     }];
-  }).reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
+  }).reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 400);
 }
 
 function parsePaperCsv(text) {

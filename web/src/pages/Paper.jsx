@@ -82,6 +82,28 @@ function Pill({ meta, children }) {
   );
 }
 
+// 加密成交记录按动作展开：已平仓回合拆成「开仓」「平仓」两行，当前持仓只出一条「开仓」（原因列标持仓中）。
+function cryptoEvents(trades, positions) {
+  const events = [];
+  for (const row of trades ?? []) {
+    const base = {
+      symbol: row.symbol, side: row.side, pattern: row.pattern,
+      quantity: row.quantity, notionalUsd: row.notionalUsd,
+    };
+    events.push({ ...base, kind: 'open', time: row.openedAt, price: row.entry, r: null, pnlPct: null, reason: null, holding: false });
+    events.push({ ...base, kind: 'close', time: row.date, price: row.exit ?? row.price, r: row.r, pnlPct: row.pnlPct, reason: row.reason, holding: false });
+  }
+  for (const row of positions ?? []) {
+    events.push({
+      kind: 'open', time: row.openedAt, symbol: row.symbol, side: row.side, pattern: row.pattern,
+      price: row.price ?? row.entry, quantity: row.quantity, notionalUsd: row.notionalUsd,
+      r: null, pnlPct: null, reason: null, holding: true,
+    });
+  }
+  return events.sort((a, b) => String(b.time ?? '').localeCompare(String(a.time ?? ''))
+    || (a.kind === b.kind ? 0 : a.kind === 'close' ? -1 : 1));
+}
+
 // ---------- 顶部资产条 ----------
 function HeroStat({ label, value, suffix, color, hint }) {
   return (
@@ -135,6 +157,7 @@ function HeroCard({ data, isMobile }) {
   const notionalTotal = positionCount
     ? data.positions.reduce((sum, p) => sum + (p.notionalUsd ?? 0), 0) || null
     : null;
+  const tradeEventCount = isNav ? cryptoEvents(data.trades, data.positions).length : (data.trades?.length ?? 0);
 
   return (
     <Card styles={{ body: { padding: 0 } }} style={{ overflow: 'hidden' }}>
@@ -177,7 +200,7 @@ function HeroCard({ data, isMobile }) {
                 value={`${positionCount} 个`}
                 hint={notionalTotal == null ? '当前空仓' : `名义 ${moneyShort(notionalTotal)}U`}
               />
-              <HeroStat label="成交记录" value={`${data.trades?.length ?? 0} 笔`} hint="最近已平仓 · 含数量与成交价" />
+              <HeroStat label="成交记录" value={`${tradeEventCount} 笔`} hint="开仓 + 平仓流水 · 含数量与成交价" />
             </>
           ) : (
             <>
@@ -568,8 +591,24 @@ const tradeColumnsFor = (isAshare, isMobile) => {
       : v.toFixed(2));
     const qtyText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : v.toFixed(2));
+    const actionMeta = {
+      open: { label: '开仓', color: 'var(--accent)', bg: 'var(--accent-soft)' },
+      close: { label: '平仓', color: 'var(--fg-secondary)', bg: 'var(--bg-hover)' },
+    };
     return [
-      { title: '平仓时间', dataIndex: 'date', width: 110, render: v => <span style={{ ...mono, fontSize: 12 }}>{v ? String(v).slice(0, 16) : '—'}</span> },
+      { title: '时间', dataIndex: 'time', width: 118, render: v => <span style={{ ...mono, fontSize: 12 }}>{v ? String(v).slice(0, 16) : '—'}</span> },
+      {
+        title: '动作', dataIndex: 'kind', width: 58,
+        render: v => {
+          const meta = actionMeta[v] ?? actionMeta.close;
+          return (
+            <span style={{
+              display: 'inline-block', padding: '1px 8px', borderRadius: 20, fontSize: 11, fontWeight: 600,
+              lineHeight: '18px', whiteSpace: 'nowrap', color: meta.color, background: meta.bg,
+            }}>{meta.label}</span>
+          );
+        },
+      },
       {
         title: '币种', dataIndex: 'symbol', width: 96,
         render: (v, row) => (
@@ -585,10 +624,7 @@ const tradeColumnsFor = (isAshare, isMobile) => {
         { title: '方向', dataIndex: 'side', width: 56, render: v => <Pill meta={sideMeta[String(v || '').toLowerCase()]} /> },
         { title: '打法', dataIndex: 'pattern', width: 70, render: v => (v ? <Tag style={{ background: 'var(--bg-hover)', color: 'var(--fg-secondary)', margin: 0 }}>{v}</Tag> : '—') },
       ]),
-      { title: '成交价', dataIndex: 'entry', width: 88, align: 'right', render: v => <span style={{ ...mono, fontWeight: 600 }}>{px(v)}</span> },
-      ...(isMobile ? [] : [
-        { title: '出场价', dataIndex: 'exit', width: 88, align: 'right', render: v => <span style={{ ...mono, fontWeight: 600 }}>{px(v)}</span> },
-      ]),
+      { title: '成交价', dataIndex: 'price', width: 88, align: 'right', render: v => <span style={{ ...mono, fontWeight: 600 }}>{px(v)}</span> },
       { title: '数量', dataIndex: 'quantity', width: 84, align: 'right', render: v => <span style={mono}>{qtyText(v)}</span> },
       ...(isMobile ? [] : [
         { title: '名义金额', dataIndex: 'notionalUsd', width: 84, align: 'right', render: v => <span style={mono}>{v == null ? '—' : money(v)}</span> },
@@ -602,7 +638,10 @@ const tradeColumnsFor = (isAshare, isMobile) => {
           title: '盈亏', dataIndex: 'pnlPct', width: 68, align: 'right',
           render: v => <span style={{ ...mono, color: tone(v) }}>{pct(v, 2, true)}</span>,
         },
-        { title: '原因', dataIndex: 'reason', width: 58, render: v => <span style={{ fontSize: 11.5, color: 'var(--fg-secondary)' }}>{v ?? '—'}</span> },
+        {
+          title: '原因', dataIndex: 'reason', width: 64,
+          render: (v, row) => <span style={{ fontSize: 11.5, color: row.holding ? 'var(--accent)' : 'var(--fg-secondary)' }}>{row.holding ? '持仓中' : (v ?? '—')}</span>,
+        },
       ]),
     ];
   }
@@ -673,14 +712,16 @@ function CryptoTradeList({ rows }) {
     <div>
       {rows.map((row, index) => (
         <CryptoListRow
-          key={`${row.date}-${row.symbol}-${index}`}
+          key={`${row.time}-${row.kind}-${row.symbol}-${index}`}
           title={row.symbol}
           side={<Pill meta={sideMeta[String(row.side || '').toLowerCase()]} />}
           tag={row.pattern}
-          metric={`${row.r == null ? '—' : `${row.r > 0 ? '+' : ''}${row.r.toFixed(2)}R`}　${pct(row.pnlPct, 2, true)}`}
-          metricTone={tone(row.r)}
+          metric={row.kind === 'close'
+            ? `${row.r == null ? '—' : `${row.r > 0 ? '+' : ''}${row.r.toFixed(2)}R`}　${pct(row.pnlPct, 2, true)}`
+            : (row.holding ? '持仓中' : '—')}
+          metricTone={row.kind === 'close' ? tone(row.r) : 'var(--fg-muted)'}
           lines={[
-            `${row.date ? String(row.date).slice(5, 16) : '—'} · 成交 ${pxText(row.entry)} → 出场 ${pxText(row.exit)}`,
+            `${row.time ? String(row.time).slice(5, 16) : '—'} · ${row.kind === 'open' ? '开仓' : '平仓'} ${pxText(row.price)}`,
             `数量 ${qtyText(row.quantity)} · 名义 ${row.notionalUsd == null ? '—' : money(row.notionalUsd)}${row.reason ? ` · ${row.reason}` : ''}`,
           ]}
         />
@@ -723,6 +764,7 @@ export function PaperPanel({ market }) {
   const isAshare = market === 'ashare';
   const positions = data.positions ?? [];
   const trades = data.trades ?? [];
+  const tradeEvents = isAshare ? trades : cryptoEvents(trades, positions);
   const curve = data.curve ?? [];
   const pending = data.pending;
   const sourceLabel = data.source === 'ashare-ledger-remote' || data.source === 'crypto-brief'
@@ -763,7 +805,7 @@ export function PaperPanel({ market }) {
             onChange={setTab}
             options={[
               { label: `持仓 ${positions.length ? `(${positions.length})` : ''}`.trim(), value: 'positions' },
-              { label: `成交记录 ${trades.length ? `(${trades.length})` : ''}`.trim(), value: 'trades' },
+              { label: `成交记录 ${tradeEvents.length ? `(${tradeEvents.length})` : ''}`.trim(), value: 'trades' },
               ...(data.report ? [{ label: '日报原文', value: 'report' }] : []),
             ]}
           />
@@ -782,11 +824,11 @@ export function PaperPanel({ market }) {
         )}
 
         {tab === 'trades' && (
-          trades.length
+          tradeEvents.length
             ? (isMobile && !isAshare
-                ? <CryptoTradeList rows={trades} />
-                : <Table size="small" rowKey={(row, index) => `${row.date}-${row.code ?? row.symbol}-${index}`}
-                    dataSource={trades} columns={tradeColumns} pagination={trades.length > 20 ? { pageSize: 20, size: 'small' } : false}
+                ? <CryptoTradeList rows={tradeEvents} />
+                : <Table size="small" rowKey={(row, index) => `${row.date ?? row.time}-${row.kind ?? ''}-${row.code ?? row.symbol}-${index}`}
+                    dataSource={tradeEvents} columns={tradeColumns} pagination={tradeEvents.length > 20 ? { pageSize: 20, size: 'small' } : false}
                     scroll={{ x: 'max-content' }} />)
             : <EmptyBlock title="暂无成交记录" />
         )}
