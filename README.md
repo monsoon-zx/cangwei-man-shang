@@ -42,7 +42,7 @@ CDN 备选（中国大陆更易访问）：把 `https://raw.githubusercontent.co
   / `lev_nominal`（名义杠杆 = 入场价÷止损距离，是风险杠杆不是借钱倍数）/ `r_now`（浮盈 R）
   / `qty`（数量）/ `risk_usd`（该笔风险金额）/ `notional_usd`（名义金额）/ `margin_usd_10x`（10x 逐仓保证金）
   其中数量与金额一律是 `account` 口径的虚拟值
-- `recent_closed`：近期平仓，含 `entry` / `exit`（成交价与出场价）/ `qty` / `notional_usd`
+- `recent_closed`：前瞻段已平仓记录（按平仓时间倒序，最多 200 笔），含 `entry` / `exit`（成交价与出场价）/ `qty` / `notional_usd`
   / `stop_dist_pct` / `r` / `pnl_pct`
 - `market`：四币阶段判定 `dir`（bull/bear/range）、`vol`（L/M/H）、`trend`（T=通过 ER 门控）、
   `can_long` / `can_short`
