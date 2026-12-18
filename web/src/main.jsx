@@ -90,6 +90,13 @@ style.textContent = `
     padding-left: 14px !important;
     padding-right: 14px !important;
   }
+  /* 加密成交记录表：11 列 + 展开列偏密，收窄左右内边距让 1280 宽度下无需横向滚动 */
+  .crypto-trades-table .ant-table-thead > tr > th,
+  .crypto-trades-table .ant-table-tbody > tr > td {
+    white-space: nowrap !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
   .ant-tag {
     border-radius: 20px !important;
     font-size: 11px !important;

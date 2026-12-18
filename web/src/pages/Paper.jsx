@@ -82,26 +82,27 @@ function Pill({ meta, children }) {
   );
 }
 
-// 加密成交记录按动作展开：已平仓回合拆成「开仓」「平仓」两行，当前持仓只出一条「开仓」（原因列标持仓中）。
-function cryptoEvents(trades, positions) {
-  const events = [];
-  for (const row of trades ?? []) {
-    const base = {
-      symbol: row.symbol, side: row.side, pattern: row.pattern,
-      quantity: row.quantity, notionalUsd: row.notionalUsd,
-    };
-    events.push({ ...base, kind: 'open', time: row.openedAt, price: row.entry, r: null, pnlPct: null, reason: null, holding: false });
-    events.push({ ...base, kind: 'close', time: row.date, price: row.exit ?? row.price, r: row.r, pnlPct: row.pnlPct, reason: row.reason, holding: false });
-  }
-  for (const row of positions ?? []) {
-    events.push({
-      kind: 'open', time: row.openedAt, symbol: row.symbol, side: row.side, pattern: row.pattern,
-      price: row.price ?? row.entry, quantity: row.quantity, notionalUsd: row.notionalUsd,
-      r: null, pnlPct: null, reason: null, holding: true,
-    });
-  }
-  return events.sort((a, b) => String(b.time ?? '').localeCompare(String(a.time ?? ''))
-    || (a.kind === b.kind ? 0 : a.kind === 'close' ? -1 : 1));
+// 加密成交记录以「一笔交易」为行（开仓→平仓一个回合），行内可展开看开仓 / 平仓两条腿。
+const EXIT_REASON = { trail: '移动止损', stop: '固定止损', timeout: '超时退出' };
+const exitReason = v => (v == null || v === '' ? '—' : (EXIT_REASON[String(v).toLowerCase()] ?? String(v)));
+
+// 时间串 "2026-12-17 00:00:00" → "12-17 00:00"（行内短格式）/ "2026-12-17 00:00"（展开详情）
+const fmtShort = v => (v ? String(v).replace('T', ' ').slice(5, 16) : '—');
+const fmtFull = v => (v ? String(v).replace('T', ' ').slice(0, 16) : '—');
+
+// 持仓时长：不足 1 天按小时，超过按「X天Y小时」。
+function holdText(openedAt, closedAt) {
+  if (!openedAt || !closedAt) return null;
+  const a = new Date(String(openedAt).replace(' ', 'T')).getTime();
+  const b = new Date(String(closedAt).replace(' ', 'T')).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null;
+  const mins = Math.round((b - a) / 60000);
+  const days = Math.floor(mins / 1440);
+  const hours = Math.floor((mins % 1440) / 60);
+  const rest = mins % 60;
+  if (days >= 1) return hours ? `${days}天${hours}小时` : `${days}天`;
+  if (hours >= 1) return rest ? `${hours}小时${rest}分` : `${hours}小时`;
+  return `${rest}分钟`;
 }
 
 // ---------- 顶部资产条 ----------
@@ -157,7 +158,7 @@ function HeroCard({ data, isMobile }) {
   const notionalTotal = positionCount
     ? data.positions.reduce((sum, p) => sum + (p.notionalUsd ?? 0), 0) || null
     : null;
-  const tradeEventCount = isNav ? cryptoEvents(data.trades, data.positions).length : (data.trades?.length ?? 0);
+  const tradeCount = data.trades?.length ?? 0;
 
   return (
     <Card styles={{ body: { padding: 0 } }} style={{ overflow: 'hidden' }}>
@@ -200,7 +201,7 @@ function HeroCard({ data, isMobile }) {
                 value={`${positionCount} 个`}
                 hint={notionalTotal == null ? '当前空仓' : `名义 ${moneyShort(notionalTotal)}U`}
               />
-              <HeroStat label="成交记录" value={`${tradeEventCount} 笔`} hint="开仓 + 平仓流水 · 含数量与成交价" />
+              <HeroStat label="成交记录" value={`${tradeCount} 笔`} hint="已平仓回合 · 点开看开仓/平仓" />
             </>
           ) : (
             <>
@@ -528,7 +529,7 @@ const positionColumnsFor = (isAshare, isMobile) => {
         { title: '方向', dataIndex: 'side', width: 64, render: v => <Pill meta={sideMeta[String(v || '').toLowerCase()]} /> },
         { title: '打法', dataIndex: 'pattern', width: 76, render: v => (v ? <Tag style={{ background: 'var(--bg-hover)', color: 'var(--fg-secondary)', margin: 0 }}>{v}</Tag> : '—') },
       ]),
-      { title: '成交价', dataIndex: 'entry', width: 100, align: 'right', render: v => <span style={{ ...mono, fontWeight: 600 }}>{px(v)}</span> },
+      { title: '开仓价', dataIndex: 'entry', width: 100, align: 'right', render: v => <span style={{ ...mono, fontWeight: 600 }}>{px(v)}</span> },
       ...(isMobile ? [] : [
         { title: '止损价', dataIndex: 'stop', width: 100, align: 'right', render: v => <span style={{ ...mono, color: 'var(--fg-secondary)' }}>{px(v)}</span> },
       ]),
@@ -541,6 +542,9 @@ const positionColumnsFor = (isAshare, isMobile) => {
         title: '浮盈', dataIndex: 'rNow', width: 76, align: 'right',
         render: v => <span style={{ ...mono, fontWeight: 700, color: tone(v) }}>{v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(2)}R`}</span>,
       },
+      ...(isMobile ? [] : [
+        { title: '开仓时间', dataIndex: 'openedAt', width: 128, render: v => <span style={{ ...mono, fontSize: 12, color: 'var(--fg-secondary)', whiteSpace: 'nowrap' }}>{fmtFull(v)}</span> },
+      ]),
     ];
     return cols;
   }
@@ -591,43 +595,22 @@ const tradeColumnsFor = (isAshare, isMobile) => {
       : v.toFixed(2));
     const qtyText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : v.toFixed(2));
-    const actionMeta = {
-      open: { label: '开仓', color: 'var(--accent)', bg: 'var(--accent-soft)' },
-      close: { label: '平仓', color: 'var(--fg-secondary)', bg: 'var(--bg-hover)' },
-    };
     return [
-      { title: '时间', dataIndex: 'time', width: 118, render: v => <span style={{ ...mono, fontSize: 12 }}>{v ? String(v).slice(0, 16) : '—'}</span> },
-      {
-        title: '动作', dataIndex: 'kind', width: 58,
-        render: v => {
-          const meta = actionMeta[v] ?? actionMeta.close;
-          return (
-            <span style={{
-              display: 'inline-block', padding: '1px 8px', borderRadius: 20, fontSize: 11, fontWeight: 600,
-              lineHeight: '18px', whiteSpace: 'nowrap', color: meta.color, background: meta.bg,
-            }}>{meta.label}</span>
-          );
-        },
-      },
       {
         title: '币种', dataIndex: 'symbol', width: 96,
-        render: (v, row) => (
-          <div>
-            <div style={{ ...mono, fontWeight: 700, fontSize: 13 }}>{v}</div>
-            <div style={{ fontSize: 11, color: 'var(--fg-muted)' }}>
-              {[row.pattern, sideMeta[String(row.side || '').toLowerCase()]?.label].filter(Boolean).join(' · ') || '—'}
-            </div>
-          </div>
-        ),
+        render: v => <span style={{ ...mono, fontWeight: 700, fontSize: 13 }}>{v}</span>,
       },
       ...(isMobile ? [] : [
-        { title: '方向', dataIndex: 'side', width: 56, render: v => <Pill meta={sideMeta[String(v || '').toLowerCase()]} /> },
-        { title: '打法', dataIndex: 'pattern', width: 70, render: v => (v ? <Tag style={{ background: 'var(--bg-hover)', color: 'var(--fg-secondary)', margin: 0 }}>{v}</Tag> : '—') },
+        { title: '方向', dataIndex: 'side', width: 62, render: v => <Pill meta={sideMeta[String(v || '').toLowerCase()]} /> },
+        { title: '打法', dataIndex: 'pattern', width: 74, render: v => (v ? <Tag style={{ background: 'var(--bg-hover)', color: 'var(--fg-secondary)', margin: 0 }}>{v}</Tag> : '—') },
       ]),
-      { title: '成交价', dataIndex: 'price', width: 88, align: 'right', render: v => <span style={{ ...mono, fontWeight: 600 }}>{px(v)}</span> },
+      { title: '开仓价', dataIndex: 'entry', width: 88, align: 'right', render: v => <span style={{ ...mono, color: 'var(--fg-secondary)' }}>{px(v)}</span> },
+      ...(isMobile ? [] : [
+        { title: '平仓价', dataIndex: 'exit', width: 88, align: 'right', render: v => <span style={{ ...mono, fontWeight: 600 }}>{px(v)}</span> },
+      ]),
       { title: '数量', dataIndex: 'quantity', width: 84, align: 'right', render: v => <span style={mono}>{qtyText(v)}</span> },
       ...(isMobile ? [] : [
-        { title: '名义金额', dataIndex: 'notionalUsd', width: 84, align: 'right', render: v => <span style={mono}>{v == null ? '—' : money(v)}</span> },
+        { title: '名义金额', dataIndex: 'notionalUsd', width: 88, align: 'right', render: v => <span style={mono}>{v == null ? '—' : money(v)}</span> },
       ]),
       {
         title: 'R', dataIndex: 'r', width: 52, align: 'right',
@@ -635,13 +618,11 @@ const tradeColumnsFor = (isAshare, isMobile) => {
       },
       ...(isMobile ? [] : [
         {
-          title: '盈亏', dataIndex: 'pnlPct', width: 68, align: 'right',
+          title: '盈亏', dataIndex: 'pnlPct', width: 64, align: 'right',
           render: v => <span style={{ ...mono, color: tone(v) }}>{pct(v, 2, true)}</span>,
         },
-        {
-          title: '原因', dataIndex: 'reason', width: 64,
-          render: (v, row) => <span style={{ fontSize: 11.5, color: row.holding ? 'var(--accent)' : 'var(--fg-secondary)' }}>{row.holding ? '持仓中' : (v ?? '—')}</span>,
-        },
+        { title: '原因', dataIndex: 'reason', width: 76, render: v => <span style={{ fontSize: 11.5, color: 'var(--fg-secondary)' }}>{exitReason(v)}</span> },
+        { title: '平仓时间', dataIndex: 'date', width: 118, render: v => <span style={{ ...mono, fontSize: 12, whiteSpace: 'nowrap' }}>{fmtFull(v)}</span> },
       ]),
     ];
   }
@@ -666,10 +647,11 @@ const pxText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', {
 const qtyText = v => (v == null ? '—' : v >= 1000 ? v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   : v.toFixed(2));
 
-function CryptoListRow({ title, side, tag, metric, metricTone, lines }) {
+function CryptoListRow({ title, side, tag, metric, metricTone, lines, trail, onClick }) {
   return (
-    <div style={{
+    <div onClick={onClick} style={{
       padding: '10px 4px', borderBottom: '1px solid var(--border)',
+      cursor: onClick ? 'pointer' : undefined,
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
@@ -677,7 +659,10 @@ function CryptoListRow({ title, side, tag, metric, metricTone, lines }) {
           {side}
           {tag ? <Tag style={{ background: 'var(--bg-hover)', color: 'var(--fg-secondary)', margin: 0, fontSize: 10, padding: '0 5px' }}>{tag}</Tag> : null}
         </div>
-        <span style={{ ...mono, fontWeight: 700, fontSize: 13, color: metricTone, whiteSpace: 'nowrap' }}>{metric}</span>
+        <span style={{ display: 'flex', alignItems: 'baseline', gap: 5, flexShrink: 0 }}>
+          <span style={{ ...mono, fontWeight: 700, fontSize: 13, color: metricTone, whiteSpace: 'nowrap' }}>{metric}</span>
+          {trail}
+        </span>
       </div>
       {lines.map((line, i) => (
         <div key={i} style={{ fontSize: 11, color: 'var(--fg-muted)', marginTop: 3, ...mono }}>{line}</div>
@@ -698,8 +683,8 @@ function CryptoPositionList({ rows }) {
           metric={row.rNow == null ? '—' : `${row.rNow > 0 ? '+' : ''}${row.rNow.toFixed(2)}R`}
           metricTone={tone(row.rNow)}
           lines={[
-            `成交 ${pxText(row.entry)} → 止损 ${pxText(row.stop)}${row.stopPct == null ? '' : `（${pct(row.stopPct, 2)}）`}`,
-            `数量 ${qtyText(row.quantity)} · 名义 ${row.notionalUsd == null ? '—' : money(row.notionalUsd)}`,
+            `${row.openedAt ? `${fmtShort(row.openedAt)} 开仓 · ` : ''}数量 ${qtyText(row.quantity)} · 名义 ${row.notionalUsd == null ? '—' : money(row.notionalUsd)}`,
+            `开仓价 ${pxText(row.entry)} → 止损 ${pxText(row.stop)}${row.stopPct == null ? '' : `（${pct(row.stopPct, 2)}）`}`,
           ]}
         />
       ))}
@@ -707,25 +692,100 @@ function CryptoPositionList({ rows }) {
   );
 }
 
+// 展开后的单条腿（开仓 / 平仓）：标签 + 时间 + 字段网格
+function TradeLeg({ kind, time, fields }) {
+  const isOpen = kind === 'open';
+  return (
+    <div style={{
+      flex: 1, minWidth: 0, padding: '10px 12px', borderRadius: 10,
+      background: '#FFFFFF', border: '1px solid var(--border)',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <span style={{
+          display: 'inline-block', padding: '1px 8px', borderRadius: 20, fontSize: 11, fontWeight: 600, lineHeight: '18px',
+          whiteSpace: 'nowrap', color: isOpen ? 'var(--accent)' : 'var(--fg-secondary)',
+          background: isOpen ? 'var(--accent-soft)' : 'var(--bg-hover)',
+        }}>{isOpen ? '开仓' : '平仓'}</span>
+        <span style={{ ...mono, fontSize: 12, color: 'var(--fg-secondary)' }}>{time}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px 12px' }}>
+        {fields.map(f => (
+          <div key={f.label} style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 10.5, color: 'var(--fg-muted)', marginBottom: 2 }}>{f.label}</div>
+            <div style={{
+              ...mono, fontSize: 12.5, fontWeight: 600, color: f.color || 'var(--fg)',
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            }}>{f.value}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// 成交记录行展开内容：开仓腿 + 平仓腿
+function CryptoTradeDetail({ row }) {
+  const isShort = String(row.side || '').toLowerCase() === 'short';
+  const hold = holdText(row.openedAt, row.date);
+  return (
+    <div style={{ padding: '4px 6px 8px', display: 'flex', gap: 10 }}>
+      <TradeLeg
+        kind="open"
+        time={fmtFull(row.openedAt)}
+        fields={[
+          { label: '动作', value: isShort ? '开空' : '开多' },
+          { label: '开仓价', value: pxText(row.entry) },
+          { label: '数量', value: qtyText(row.quantity) },
+          { label: '名义金额', value: row.notionalUsd == null ? '—' : money(row.notionalUsd) },
+          { label: '止损距离', value: row.stopPct == null ? '—' : pct(row.stopPct, 2) },
+          { label: '名义杠杆', value: row.levNominal == null ? '—' : `${row.levNominal.toFixed(1)}×` },
+        ]}
+      />
+      <TradeLeg
+        kind="close"
+        time={fmtFull(row.date)}
+        fields={[
+          { label: '动作', value: isShort ? '平空' : '平多' },
+          { label: '平仓价', value: pxText(row.exit ?? row.price) },
+          { label: 'R 倍数', value: row.r == null ? '—' : `${row.r > 0 ? '+' : ''}${row.r.toFixed(2)}R`, color: tone(row.r) },
+          { label: '盈亏', value: pct(row.pnlPct, 2, true), color: tone(row.pnlPct) },
+          { label: '平仓原因', value: exitReason(row.reason) },
+          { label: '持仓时长', value: hold ?? '—' },
+        ]}
+      />
+    </div>
+  );
+}
+
 function CryptoTradeList({ rows }) {
+  const [open, setOpen] = useState({});
   return (
     <div>
-      {rows.map((row, index) => (
-        <CryptoListRow
-          key={`${row.time}-${row.kind}-${row.symbol}-${index}`}
-          title={row.symbol}
-          side={<Pill meta={sideMeta[String(row.side || '').toLowerCase()]} />}
-          tag={row.pattern}
-          metric={row.kind === 'close'
-            ? `${row.r == null ? '—' : `${row.r > 0 ? '+' : ''}${row.r.toFixed(2)}R`}　${pct(row.pnlPct, 2, true)}`
-            : (row.holding ? '持仓中' : '—')}
-          metricTone={row.kind === 'close' ? tone(row.r) : 'var(--fg-muted)'}
-          lines={[
-            `${row.time ? String(row.time).slice(5, 16) : '—'} · ${row.kind === 'open' ? '开仓' : '平仓'} ${pxText(row.price)}`,
-            `数量 ${qtyText(row.quantity)} · 名义 ${row.notionalUsd == null ? '—' : money(row.notionalUsd)}${row.reason ? ` · ${row.reason}` : ''}`,
-          ]}
-        />
-      ))}
+      {rows.map((row, index) => {
+        const expanded = !!open[index];
+        const isShort = String(row.side || '').toLowerCase() === 'short';
+        const hold = holdText(row.openedAt, row.date);
+        return (
+          <CryptoListRow
+            key={`${row.date}-${row.symbol}-${index}`}
+            onClick={() => setOpen(prev => ({ ...prev, [index]: !prev[index] }))}
+            title={row.symbol}
+            side={<Pill meta={sideMeta[String(row.side || '').toLowerCase()]} />}
+            tag={row.pattern}
+            metric={`${row.r == null ? '—' : `${row.r > 0 ? '+' : ''}${row.r.toFixed(2)}R`}　${pct(row.pnlPct, 2, true)}`}
+            metricTone={tone(row.r)}
+            trail={<span style={{ fontSize: 11, color: 'var(--fg-muted)', lineHeight: 1 }}>{expanded ? '▲' : '▼'}</span>}
+            lines={[
+              `${isShort ? '开空' : '开多'} ${fmtShort(row.openedAt)} @ ${pxText(row.entry)}`,
+              `${isShort ? '平空' : '平多'} ${fmtShort(row.date)} @ ${pxText(row.exit ?? row.price)}${row.reason ? ` · ${exitReason(row.reason)}` : ''}`,
+              ...(expanded ? [
+                `数量 ${qtyText(row.quantity)} · 名义 ${row.notionalUsd == null ? '—' : money(row.notionalUsd)}${hold ? ` · 持有 ${hold}` : ''}`,
+                `止损距离 ${row.stopPct == null ? '—' : pct(row.stopPct, 2)} · 名义杠杆 ${row.levNominal == null ? '—' : `${row.levNominal.toFixed(1)}×`}`,
+              ] : []),
+            ]}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -764,7 +824,6 @@ export function PaperPanel({ market }) {
   const isAshare = market === 'ashare';
   const positions = data.positions ?? [];
   const trades = data.trades ?? [];
-  const tradeEvents = isAshare ? trades : cryptoEvents(trades, positions);
   const curve = data.curve ?? [];
   const pending = data.pending;
   const sourceLabel = data.source === 'ashare-ledger-remote' || data.source === 'crypto-brief'
@@ -805,12 +864,15 @@ export function PaperPanel({ market }) {
             onChange={setTab}
             options={[
               { label: `持仓 ${positions.length ? `(${positions.length})` : ''}`.trim(), value: 'positions' },
-              { label: `成交记录 ${tradeEvents.length ? `(${tradeEvents.length})` : ''}`.trim(), value: 'trades' },
+              { label: `成交记录 ${trades.length ? `(${trades.length})` : ''}`.trim(), value: 'trades' },
               ...(data.report ? [{ label: '日报原文', value: 'report' }] : []),
             ]}
           />
           {tab === 'positions' && isAshare && positions.length > 0 && (
             <Text type="secondary" style={{ fontSize: 11 }}>按市值降序 · 盈亏含浮动，未计手续费</Text>
+          )}
+          {tab === 'trades' && !isAshare && trades.length > 0 && (
+            <Text type="secondary" style={{ fontSize: 11 }}>{isMobile ? '点一行展开数量 / 止损距离' : '点击行展开开仓 / 平仓明细'}</Text>
           )}
         </div>
 
@@ -818,18 +880,27 @@ export function PaperPanel({ market }) {
           positions.length
             ? (isMobile && !isAshare
                 ? <CryptoPositionList rows={positions} />
-                : <Table size="small" rowKey={row => row.code ?? row.symbol} dataSource={positions}
+                : <Table size="small" className={isAshare ? undefined : 'crypto-trades-table'}
+                    rowKey={row => row.code ?? row.symbol} dataSource={positions}
                     columns={positionColumns} pagination={false} scroll={{ x: 'max-content' }} />)
             : <EmptyBlock title={isAshare ? '当前空仓，等待待成交委托执行' : '当前无持仓'} />
         )}
 
         {tab === 'trades' && (
-          tradeEvents.length
+          trades.length
             ? (isMobile && !isAshare
-                ? <CryptoTradeList rows={tradeEvents} />
-                : <Table size="small" rowKey={(row, index) => `${row.date ?? row.time}-${row.kind ?? ''}-${row.code ?? row.symbol}-${index}`}
-                    dataSource={tradeEvents} columns={tradeColumns} pagination={tradeEvents.length > 20 ? { pageSize: 20, size: 'small' } : false}
-                    scroll={{ x: 'max-content' }} />)
+                ? <CryptoTradeList rows={trades} />
+                : <Table size="small" className={isAshare ? undefined : 'crypto-trades-table'}
+                    rowKey={(row, index) => `${row.date ?? ''}-${row.code ?? row.symbol ?? ''}-${index}`}
+                    dataSource={trades} columns={tradeColumns}
+                    pagination={trades.length > 20 ? { pageSize: 20, size: 'small' } : false}
+                    scroll={{ x: 'max-content' }}
+                    expandable={isAshare ? undefined : {
+                      expandedRowRender: row => <CryptoTradeDetail row={row} />,
+                      expandRowByClick: true,
+                      columnWidth: 34,
+                      defaultExpandedRowKeys: [`${trades[0].date ?? ''}-${trades[0].code ?? trades[0].symbol ?? ''}-0`],
+                    }} />)
             : <EmptyBlock title="暂无成交记录" />
         )}
 
