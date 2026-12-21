@@ -2,6 +2,40 @@ import axios from 'axios';
 
 const api = axios.create({ baseURL: '/api', timeout: 15000 });
 
+const ADMIN_SECRET_KEY = 'cwms_admin_secret';
+
+export function getAdminSecret() {
+  try {
+    return sessionStorage.getItem(ADMIN_SECRET_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAdminSecret(v) {
+  try {
+    sessionStorage.setItem(ADMIN_SECRET_KEY, v);
+  } catch {
+    return '';
+  }
+}
+
+export function clearAdminSecret() {
+  try {
+    sessionStorage.removeItem(ADMIN_SECRET_KEY);
+  } catch {
+    return '';
+  }
+}
+
+api.interceptors.request.use(config => {
+  if (['post', 'put', 'patch', 'delete'].includes(config.method?.toLowerCase())) {
+    const secret = getAdminSecret();
+    if (secret) config.headers['x-admin-secret'] = secret;
+  }
+  return config;
+});
+
 export const getOverview = () => api.get('/market/overview').then(r => r.data);
 export const getStocks = (params) => api.get('/stocks', { params }).then(r => r.data);
 export const getStockDetail = (code) => api.get(`/stocks/${code}`).then(r => r.data);

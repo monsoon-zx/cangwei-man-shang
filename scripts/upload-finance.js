@@ -24,12 +24,15 @@ async function uploadFinance(records) {
     let ok = false, retries = 0;
     while (!ok && retries < 3) {
       try {
+        const headers = { 'Content-Type': 'application/json' };
+        const adminSecret = process.env.TOPUP_ADMIN_SECRET || '';
+        if (adminSecret) headers['x-admin-secret'] = adminSecret;
         const res = await axios.post(`${SERVER}/api/sync/step`, {
           step: 'finance-upload',
           records: batch,
         }, {
           timeout: 30000,
-          headers: { 'Content-Type': 'application/json' },
+          headers,
         });
         if (res.data.error) throw new Error(res.data.error);
         totalWritten += res.data.written || batch.length;

@@ -199,10 +199,15 @@ def fetch_health():
 
 
 def post_json(path, payload, timeout=120):
+    # v1.12.11 起 /api/sync/step 等写接口要求 x-admin-secret（缺头 → 401）
+    headers = {"Content-Type": "application/json", "User-Agent": "monitor-autosync"}
+    secret = os.environ.get("TOPUP_ADMIN_SECRET", "")
+    if secret:
+        headers["x-admin-secret"] = secret
     req = urllib.request.Request(
         BASE_URL.rstrip("/") + path,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "User-Agent": "monitor-autosync"},
+        headers=headers,
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as r:

@@ -1,5 +1,34 @@
 # Changelog
 
+## v1.12.11 (2026-12-21)
+
+### 🔒 线上评审 P0 七条：写接口鉴权 + SQL 参数化 + 整批事务 + 入参校验 + 认领原子化 + 旧引擎默认关 + 探针严格化
+
+- **写接口统一鉴权（S1）**：新增 `requireAdmin`（`x-admin-secret` + `timingSafeEqual`，与 `/api/klines/upload` 同一套密钥），
+  挂到 13 个 POST/DELETE 写接口：`/api/scores/upload`、`POST /api/settings`、`POST /api/portfolio`、`DELETE /api/portfolio/:code`、
+  `/api/sync/step`、`/api/sync`、`/api/universe/upload-batch`、`/api/universe/reset`、`/api/universe/refresh`、
+  `/api/stock-pool/refresh`、`/api/stock-pool/add`、`/api/cleanup/remove-stocks`、`/api/datasource`。
+  密钥未配置 → 503；请求头不匹配 → 401；GET 接口与 `/api/options/*` 不受影响。
+- **管理员密钥状态区分 + 原子认领（S4）**：新增 `getAdminSecretState()` 区分 `ok / missing / error`，读库失败不再当成「未认领」；
+  `/api/admin/claim-secret` 改 `INSERT ... ON CONFLICT (key) DO NOTHING` 看 `changes` 原子认领，已认领后更换必须带当前
+  `x-admin-secret`；`ADMIN_SECRET` 环境变量托管时库内轮换返回 409。
+- **财务/估值分步导入参数化 SQL（S2）**：`/api/sync/step` 的 `finance-upload` / `valuation-upload` 由字符串拼接改为 `?` 占位符绑定，
+  入库前逐行校验（code 6 位、日期 `YYYYMMDD`/`YYYY-MM-DD`、数值有限），坏行整批 400 带 `index/field` 不写库；
+  日期统一规整成 8 位入库（与表内既有 `YYYYMMDD` 对齐）。
+- **`/api/scores/upload` 单请求单事务 + 入参校验（D1/D2）**：score / stock_info / valuation 三轮语句合并成一次 `dbBatch`
+  （PG/SQLite 均为单事务），不按 trade_date 先删后插（调用方按 50 条/批多次 POST 同一日期）。
+  `trade_date` 仅接受 `YYYYMMDD` / `YYYY-MM-DD`；`strategy` 仅接受缺省或 `phase15`；行级校验 code / rating / total_score /
+  score_V / score_E / score_M，非法行不写入并返回 `invalid` + `invalid_count`，同请求重复 code 只保留最后一条。
+- **旧评分引擎默认关闭（A1）**：`DISABLE_LEGACY_SCORING=true` 才关 → 改为只有 `ENABLE_LEGACY_SCORING=1` 才开；
+  缺省状态下 `step=score*` 返回 409，自动同步/保存设置/启动后台任务都不再调用 `scoreAllStocks`。
+- **数据库探针严格化（R1）**：`/api/health/db` 新增生产环境 SQLite 兜底检查、关键列缺失检查（score_E/score_M/sw_l1/total_score/signal）、
+  启动迁移错误检查（`db.js` 导出 `getMigrationErrors()`，重复表/列忽略），异常返回 503。
+- **前端（配套）**：策略配置页顶部新增管理员密钥输入（sessionStorage 仅当前会话），axios 拦截器给所有 post/put/patch/delete
+  自动带 `x-admin-secret`；设置页 3 处 fetch 写请求手动带头并补 401/503 提示。
+- **调用方配套**：`.github/scripts/monitor.py`、`.github/scripts/sync_pipeline.py`（读 `TOPUP_ADMIN_SECRET`，Actions 需配同名 secret）、
+  `scripts/upload-finance.js`、`scripts/upload-valuation.js`（补 `trade_date`）、本机 `scripts/upload_scores.py`、`scripts/backfill_prod_kline.py`。
+- 【上线注意】`/api/health/db` 是 Render healthCheckPath；前端写操作需先在「策略配置」页填管理员密钥；GitHub 仓库需配 `TOPUP_ADMIN_SECRET` secret。
+
 ## v1.12.10 (2026-12-18)
 
 ### 🐛 加密模拟盘「成交记录」不全：补全已平仓 + 交易行可展开看开仓/平仓

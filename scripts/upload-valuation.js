@@ -10,6 +10,12 @@ const iconv = require('iconv-lite');
 
 const SERVER = process.argv[2] || 'https://cangwei-man-shang.onrender.com';
 const BATCH = 40;  // 腾讯每批最多约50只
+// v1.12.11 起 valuation-upload 必须带 trade_date（缺了 400）、/api/sync/step 需 x-admin-secret
+const TODAY = (() => {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+})();
 
 const Tencent = axios.create({
   baseURL: 'https://qt.gtimg.cn',
@@ -89,10 +95,14 @@ async function uploadValuation(records) {
   for (let i = 0; i < records.length; i += UP_BATCH) {
     const batch = records.slice(i, i + UP_BATCH);
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      const adminSecret = process.env.TOPUP_ADMIN_SECRET || '';
+      if (adminSecret) headers['x-admin-secret'] = adminSecret;
       const res = await axios.post(`${SERVER}/api/sync/step`, {
         step: 'valuation-upload',
         records: batch.map(r => ({
           code: r.code,
+          trade_date: TODAY,
           pe: r.pe,
           pe_ttm: r.pe_ttm,
           pb: r.pb,
@@ -102,7 +112,7 @@ async function uploadValuation(records) {
         })),
       }, {
         timeout: 30000,
-        headers: { 'Content-Type': 'application/json' },
+        headers,
       });
       totalWritten += res.data.written || batch.length;
       if ((i / UP_BATCH) % 2 === 0) {

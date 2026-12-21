@@ -46,6 +46,7 @@ const ALTER_COLS = [
   // Phase1.5 打分新字段（七维分 + 行业 + 风险指标）
   // v3.0: score_E=盈利动量(np_mom/cfo_to_np); score_G/F/L 保留列但不再写入
   ['stock_score','score_E','REAL'],
+  ['stock_score','score_M','REAL'],
   ['stock_score','score_G','REAL'],
   ['stock_score','score_F','REAL'],
   ['stock_score','score_L','REAL'],
@@ -70,6 +71,20 @@ const ALTER_COLS = [
   ['stock_universe','score_data','REAL'],
   ['stock_universe','select_reason','TEXT'],
 ];
+
+const migrationErrors = [];
+
+function recordMigrationError(sql, error) {
+  if (usePostgres ? ['42P07', '42701'].includes(error.code) : /duplicate column|already exists/i.test(error.message)) return;
+  // 公开探针只暴露操作和错误码，详细错误留在服务端日志。
+  const operation = sql.split(' (')[0];
+  console.error('[migration]', operation, error.message);
+  migrationErrors.push({ operation, code: error.code || 'UNKNOWN' });
+}
+
+function getMigrationErrors() {
+  return migrationErrors.slice();
+}
 
 if (usePostgres) {
   // ========== Supabase / PostgreSQL 云数据库 ==========
@@ -163,15 +178,16 @@ if (usePostgres) {
     try {
       const client = await pool.connect();
       for (const sql of DDL_STATEMENTS) {
-        try { await client.query(sql); } catch(e) {}
+        try { await client.query(sql); } catch(e) { recordMigrationError(sql, e); }
       }
       for (const [table, col, type] of ALTER_COLS) {
-        try { await client.query(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`); } catch(e) {}
+        const sql = `ALTER TABLE ${table} ADD COLUMN ${col} ${type}`;
+        try { await client.query(sql); } catch(e) { recordMigrationError(sql, e); }
       }
       client.release();
       console.log('✅ Supabase/PostgreSQL数据库初始化完成');
     } catch(err) {
-      console.error('❌ PostgreSQL初始化失败:', err.message);
+      recordMigrationError('PostgreSQL 初始化', err);
     }
   })();
 
@@ -208,7 +224,7 @@ if (usePostgres) {
   }
   function dbIsReady() { return _ready; }
 
-  module.exports = { dbGet, dbAll, dbRun, dbExec, dbBatch, dbIsReady, usePostgres: true, useTurso: false, pool };
+  module.exports = { dbGet, dbAll, dbRun, dbExec, dbBatch, dbIsReady, getMigrationErrors, usePostgres: true, useTurso: false, pool };
 
 } else {
   // ========== 本地 SQLite ==========
@@ -235,9 +251,12 @@ if (usePostgres) {
   const sqlite = new Database(dbPath);
   sqlite.pragma('journal_mode = WAL');
   sqlite.pragma('synchronous = NORMAL');
-  for (const sql of DDL_STATEMENTS) { try { sqlite.exec(sql); } catch(e) {} }
+  for (const sql of DDL_STATEMENTS) {
+    try { sqlite.exec(sql); } catch(e) { recordMigrationError(sql, e); }
+  }
   for (const [table, col, type] of ALTER_COLS) {
-    try { sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`); } catch(e) {}
+    const sql = `ALTER TABLE ${table} ADD COLUMN ${col} ${type}`;
+    try { sqlite.exec(sql); } catch(e) { recordMigrationError(sql, e); }
   }
   console.log('✅ 本地SQLite数据库初始化完成');
 
@@ -256,5 +275,5 @@ if (usePostgres) {
   }
   function dbIsReady() { return Promise.resolve(); }
 
-  module.exports = { dbGet, dbAll, dbRun, dbExec, dbBatch, dbIsReady, usePostgres: false, useTurso: false, client: sqlite };
+  module.exports = { dbGet, dbAll, dbRun, dbExec, dbBatch, dbIsReady, getMigrationErrors, usePostgres: false, useTurso: false, client: sqlite };
 }

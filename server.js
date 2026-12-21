@@ -29,7 +29,7 @@ if (process.env.NODE_ENV !== 'localdev' && !process.env.SUPABASE_DB_URL && !proc
   })();
 }
 
-const { dbGet, dbAll, dbRun, dbBatch, dbIsReady, usePostgres, useTurso } = require('./src/data/db');
+const { dbGet, dbAll, dbRun, dbBatch, dbIsReady, getMigrationErrors, usePostgres, useTurso } = require('./src/data/db');
 const stockPool = require('./src/data/stock_pool');
 const ds = require('./src/data/datasources');
 const tq = ds;
@@ -40,7 +40,7 @@ const { scoreAllStocks, classifyIndustry, syncFinancialData, calcQualityScore, c
 const { getMarketOverview, calcMarketConcentration } = require('./src/data/money_flow');
 const dayjs = require('dayjs');
 
-const legacyScoringDisabled = process.env.DISABLE_LEGACY_SCORING === 'true';
+const legacyScoringEnabled = process.env.ENABLE_LEGACY_SCORING === '1';
 
 const app = express();
 app.use(cors());
@@ -61,25 +61,43 @@ const KLINE_SYNC_LEGACY = process.env.KLINE_SYNC_LEGACY === '1';
 // /api/settings 的读写都会过滤掉这个键，避免密钥从公开接口漏出去。
 const ADMIN_SECRET_KEY = 'admin_secret';
 let adminSecretCache = null;
-let adminSecretLoaded = false;
 
+async function getAdminSecretState() {
+  if (process.env.ADMIN_SECRET) return { state: 'ok', secret: process.env.ADMIN_SECRET };
+  try {
+    const row = await dbGet('SELECT value FROM app_settings WHERE key = ?', [ADMIN_SECRET_KEY]);
+    if (!row) return { state: 'missing' };
+    if (!row.value) throw new Error('管理员密钥为空');
+    return { state: 'ok', secret: String(row.value) };
+  } catch (error) {
+    console.error('[admin-secret] 从 app_settings 读取失败:', error.message);
+    return { state: 'error', error };
+  }
+}
+
+// 原有 K 线和手动任务接口保留缓存，认领和新写接口直接读取当前状态。
 async function getAdminSecret() {
   if (process.env.ADMIN_SECRET) return process.env.ADMIN_SECRET;
-  if (adminSecretLoaded) return adminSecretCache;
-  try {
-    const r = await dbGet('SELECT value FROM app_settings WHERE key = ?', [ADMIN_SECRET_KEY]);
-    adminSecretCache = r && r.value ? String(r.value) : null;
-    adminSecretLoaded = true;   // 只有查询成功才置位，读库失败下轮重试
-  } catch (e) {
-    console.error('[admin-secret] 从 app_settings 读取失败:', e.message);
-    adminSecretCache = null;
-  }
-  return adminSecretCache;
+  if (adminSecretCache) return adminSecretCache;
+  const { secret } = await getAdminSecretState();
+  if (secret) setAdminSecretCache(secret);
+  return secret || null;
 }
 
 function setAdminSecretCache(v) {
   adminSecretCache = v;
-  adminSecretLoaded = true;
+}
+
+async function requireAdmin(req, res, next) {
+  const { state, secret } = await getAdminSecretState();
+  if (state === 'error') return res.status(503).json({ error: '管理员密钥读取失败' });
+  if (state === 'missing') return res.status(503).json({ error: '管理员密钥未配置' });
+  const expected = Buffer.from(secret);
+  const provided = Buffer.from(req.get('x-admin-secret') || '');
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    return res.status(401).json({ error: 'x-admin-secret 校验失败' });
+  }
+  return next();
 }
 
 // K 线直传的请求体可达数百 KB（250 根 × 8 只实测 370 KiB），默认 100 KiB 会直接 413。
@@ -248,7 +266,7 @@ app.get('/api/sync/progress', (req, res) => {
   req.on('close', () => { syncEvents.removeListener('progress', onProgress); });
 });
 
-app.post('/api/sync', async (req, res) => {
+app.post('/api/sync', requireAdmin, async (req, res) => {
   // 如果上次同步超过15分钟还在running，强制重置（防止suspend导致死锁）
   if (syncRunning && syncStartTime > 0 && Date.now() - syncStartTime > 15 * 60 * 1000) {
     console.log('[sync] 检测到超时死锁，重置syncRunning');
@@ -343,21 +361,21 @@ app.post('/api/sync', async (req, res) => {
         result.indCount = indCount;
 
         emitProgress('score', '计算多因子评分...', 80);
-        if (!legacyScoringDisabled) {
+        if (legacyScoringEnabled) {
           await scoreAllStocks(true, currentSettings);
         } else {
-          console.log('[sync] DISABLE_LEGACY_SCORING=true，跳过旧引擎全量评分');
+          console.log('[sync] 未设置 ENABLE_LEGACY_SCORING=1，跳过旧引擎全量评分');
         }
         emitProgress('score', '评分步骤完成', 87);
         try { emitProgress('pool', '更新关注池...', 97); await stockPool.updateStockPool(200); } catch(e) { console.log('pool update error:', e.message); }
       } else {
         // 增量模式：若禁用了旧打分引擎，则跳过本地评分（由外部 upload 灌入新打分）
-        if (!legacyScoringDisabled) {
+        if (legacyScoringEnabled) {
           emitProgress('score', '增量同步：快速评分中...', 60);
           await scoreAllStocks(false, currentSettings);
           emitProgress('score', '评分完成', 95);
         } else {
-          emitProgress('score', 'DISABLE_LEGACY_SCORING=true，跳过本地旧引擎评分（等待外部新打分上传）', 95);
+          emitProgress('score', '未设置 ENABLE_LEGACY_SCORING=1，跳过本地旧引擎评分（等待外部新打分上传）', 95);
         }
       }
 
@@ -404,12 +422,25 @@ function getTimeLeft(startTime) {
   return SYNC_STEP_TIMEOUT - (Date.now() - startTime);
 }
 
-app.post('/api/sync/step', async (req, res) => {
+function validStockCode(code) {
+  return typeof code === 'string' && /^\d{6}$/.test(code);
+}
+
+function validUploadDate(date) {
+  return typeof date === 'string' && /^(?:\d{8}|\d{4}-\d{2}-\d{2})$/.test(date);
+}
+
+function valuePlaceholders(rows, columns) {
+  const tuple = '(' + columns.map(() => '?').join(',') + ')';
+  return rows.map(() => tuple).join(',');
+}
+
+app.post('/api/sync/step', requireAdmin, async (req, res) => {
   const step = req.body?.step || req.query?.step;
   const batchSize = parseInt(req.body?.batchSize || req.query?.batchSize) || SYNC_BATCH_SIZE;
 
   if (!step) return res.status(400).json({ error: '缺少step参数' });
-  if (legacyScoringDisabled && ['score', 'score-codes', 'score-batch'].includes(step)) {
+  if (!legacyScoringEnabled && ['score', 'score-codes', 'score-batch'].includes(step)) {
     return res.status(409).json({ error: '旧评分已关闭，请使用 /api/scores/upload' });
   }
 
@@ -624,10 +655,9 @@ app.post('/api/sync/step', async (req, res) => {
             const recentInds = inds.slice(-250).filter(r => r.ma5 !== null);
             // 使用多行VALUES单一INSERT，减少DB往返
             if (recentInds.length > 0) {
-              const valuesStr = recentInds.map(r =>
-                `('${code}','${r.trade_date}',${r.ma5 ?? 'NULL'},${r.ma10 ?? 'NULL'},${r.ma20 ?? 'NULL'},${r.ma60 ?? 'NULL'},${r.ma120 ?? 'NULL'},${r.ma250 ?? 'NULL'},${r.vol_ma5 ?? 'NULL'},${r.vol_ma20 ?? 'NULL'},${r.macd_dif ?? 'NULL'},${r.macd_dea ?? 'NULL'},${r.macd_bar ?? 'NULL'},${r.rsi6 ?? 'NULL'},${r.rsi14 ?? 'NULL'},${r.kdj_k ?? 'NULL'},${r.kdj_d ?? 'NULL'},${r.kdj_j ?? 'NULL'},${r.boll_upper ?? 'NULL'},${r.boll_mid ?? 'NULL'},${r.boll_lower ?? 'NULL'})`
-              ).join(',');
-              await dbRun(`INSERT INTO technical_indicators (code,trade_date,ma5,ma10,ma20,ma60,ma120,ma250,vol_ma5,vol_ma20,macd_dif,macd_dea,macd_bar,rsi6,rsi14,kdj_k,kdj_d,kdj_j,boll_upper,boll_mid,boll_lower) VALUES ${valuesStr} ON CONFLICT (code,trade_date) DO UPDATE SET ma5=EXCLUDED.ma5,ma10=EXCLUDED.ma10,ma20=EXCLUDED.ma20,ma60=EXCLUDED.ma60,ma120=EXCLUDED.ma120,ma250=EXCLUDED.ma250,vol_ma5=EXCLUDED.vol_ma5,vol_ma20=EXCLUDED.vol_ma20,macd_dif=EXCLUDED.macd_dif,macd_dea=EXCLUDED.macd_dea,macd_bar=EXCLUDED.macd_bar,rsi6=EXCLUDED.rsi6,rsi14=EXCLUDED.rsi14,kdj_k=EXCLUDED.kdj_k,kdj_d=EXCLUDED.kdj_d,kdj_j=EXCLUDED.kdj_j,boll_upper=EXCLUDED.boll_upper,boll_mid=EXCLUDED.boll_mid,boll_lower=EXCLUDED.boll_lower`);
+              const columns = ['code','trade_date','ma5','ma10','ma20','ma60','ma120','ma250','vol_ma5','vol_ma20','macd_dif','macd_dea','macd_bar','rsi6','rsi14','kdj_k','kdj_d','kdj_j','boll_upper','boll_mid','boll_lower'];
+              const args = recentInds.flatMap(r => columns.map(c => c === 'code' ? code : r[c] ?? null));
+              await dbRun(`INSERT INTO technical_indicators (${columns.join(',')}) VALUES ${valuePlaceholders(recentInds, columns)} ON CONFLICT (code,trade_date) DO UPDATE SET ma5=EXCLUDED.ma5,ma10=EXCLUDED.ma10,ma20=EXCLUDED.ma20,ma60=EXCLUDED.ma60,ma120=EXCLUDED.ma120,ma250=EXCLUDED.ma250,vol_ma5=EXCLUDED.vol_ma5,vol_ma20=EXCLUDED.vol_ma20,macd_dif=EXCLUDED.macd_dif,macd_dea=EXCLUDED.macd_dea,macd_bar=EXCLUDED.macd_bar,rsi6=EXCLUDED.rsi6,rsi14=EXCLUDED.rsi14,kdj_k=EXCLUDED.kdj_k,kdj_d=EXCLUDED.kdj_d,kdj_j=EXCLUDED.kdj_j,boll_upper=EXCLUDED.boll_upper,boll_mid=EXCLUDED.boll_mid,boll_lower=EXCLUDED.boll_lower`, args);
             }
             indCount++;
           }
@@ -768,7 +798,7 @@ app.post('/api/sync/step', async (req, res) => {
               valuation_detail: JSON.stringify(valuation),
               technical_detail: JSON.stringify({ signals: technical.signals, rsi14: technical.rsi14 }),
               reason: JSON.stringify(total.reason),
-              crowding_score: null, crowding_level: null,
+              fund_score: 0, sentiment_score: 0, crowding_score: null, crowding_level: null,
             });
             scoreCount++;
           }
@@ -780,10 +810,8 @@ app.post('/api/sync/step', async (req, res) => {
       // 批量写入本批结果
       if (results.length > 0) {
         const cols = ['code','name','trade_date','strategy','quality_score','valuation_score','technical_score','total_score','signal','current_price','target_price','stop_loss','position_pct','quality_detail','quality_latest','valuation_detail','technical_detail','reason','fund_score','sentiment_score','crowding_score','crowding_level'];
-        const valuesStr = results.map(r =>
-          `('${(r.code||'').replace(/'/g,"''")}','${(r.name||'').replace(/'/g,"''")}','${r.trade_date}','${r.strategy}',${r.quality_score ?? 'NULL'},${r.valuation_score ?? 'NULL'},${r.technical_score ?? 'NULL'},${r.total_score ?? 'NULL'},'${r.signal || ''}',${r.current_price ?? 'NULL'},${r.target_price ?? 'NULL'},${r.stop_loss ?? 'NULL'},${r.position_pct ?? 'NULL'},'${(r.quality_detail||'').replace(/'/g,"''")}',NULL,'${(r.valuation_detail||'').replace(/'/g,"''")}','${(r.technical_detail||'').replace(/'/g,"''")}','${(r.reason||'').replace(/'/g,"''")}',0,0,${r.crowding_score ?? 'NULL'},${r.crowding_level ? `'${r.crowding_level}'` : 'NULL'})`
-        ).join(',');
-        await dbRun(`INSERT INTO stock_score (${cols.join(',')}) VALUES ${valuesStr} ON CONFLICT (code,trade_date,strategy) DO UPDATE SET quality_score=EXCLUDED.quality_score,valuation_score=EXCLUDED.valuation_score,technical_score=EXCLUDED.technical_score,total_score=EXCLUDED.total_score,signal=EXCLUDED.signal,current_price=EXCLUDED.current_price,target_price=EXCLUDED.target_price,stop_loss=EXCLUDED.stop_loss,position_pct=EXCLUDED.position_pct,quality_detail=EXCLUDED.quality_detail,quality_latest=EXCLUDED.quality_latest,valuation_detail=EXCLUDED.valuation_detail,technical_detail=EXCLUDED.technical_detail,reason=EXCLUDED.reason`);
+        const args = results.flatMap(r => cols.map(c => r[c] ?? null));
+        await dbRun(`INSERT INTO stock_score (${cols.join(',')}) VALUES ${valuePlaceholders(results, cols)} ON CONFLICT (code,trade_date,strategy) DO UPDATE SET quality_score=EXCLUDED.quality_score,valuation_score=EXCLUDED.valuation_score,technical_score=EXCLUDED.technical_score,total_score=EXCLUDED.total_score,signal=EXCLUDED.signal,current_price=EXCLUDED.current_price,target_price=EXCLUDED.target_price,stop_loss=EXCLUDED.stop_loss,position_pct=EXCLUDED.position_pct,quality_detail=EXCLUDED.quality_detail,quality_latest=EXCLUDED.quality_latest,valuation_detail=EXCLUDED.valuation_detail,technical_detail=EXCLUDED.technical_detail,reason=EXCLUDED.reason`, args);
       }
 
       state.done = state.offset >= state.total;
@@ -832,45 +860,43 @@ app.post('/api/sync/step', async (req, res) => {
         stepSyncState.finance = { offset: 0, total: 0, codes: [], done: false };
       }
 
-    } else if (step === 'finance-upload') {
-      // === 从POST body直接写入财务数据（绕过Render无法访问东方财富API的问题）===
-      const records = req.body?.records || [];
-      if (records.length === 0) {
-        result = { step: 'finance-upload', error: 'no records', written: 0 };
-      } else {
-        let written = 0;
-        const columns = ['code', 'report_date', 'roe', 'roa', 'gross_margin', 'net_margin',
-          'revenue', 'revenue_yoy', 'net_profit', 'net_profit_yoy', 'debt_ratio',
-          'current_ratio', 'ocf', 'eps', 'bps', 'ocf_per_share', 'roic', 'report_type'];
-        // 使用多行VALUES INSERT + ON CONFLICT
-        const valuesStr = records.map(r =>
-          `('${r.code}','${r.report_date}',${r.roe ?? 'NULL'},${r.roa ?? 'NULL'},${r.gross_margin ?? 'NULL'},${r.net_margin ?? 'NULL'},${r.revenue ?? 'NULL'},${r.revenue_yoy ?? 'NULL'},${r.net_profit ?? 'NULL'},${r.net_profit_yoy ?? 'NULL'},${r.debt_ratio ?? 'NULL'},${r.current_ratio ?? 'NULL'},${r.ocf ?? 'NULL'},${r.eps ?? 'NULL'},${r.bps ?? 'NULL'},${r.ocf_per_share ?? 'NULL'},${r.roic ?? 'NULL'},'${r.report_type || ''}')`
-        ).join(',');
-        await dbRun(`INSERT INTO financial_indicator (${columns.join(',')}) VALUES ${valuesStr} ON CONFLICT (code,report_date) DO UPDATE SET roe=EXCLUDED.roe,roa=EXCLUDED.roa,gross_margin=EXCLUDED.gross_margin,net_margin=EXCLUDED.net_margin,revenue=EXCLUDED.revenue,revenue_yoy=EXCLUDED.revenue_yoy,net_profit=EXCLUDED.net_profit,net_profit_yoy=EXCLUDED.net_profit_yoy,debt_ratio=EXCLUDED.debt_ratio,current_ratio=EXCLUDED.current_ratio,ocf=EXCLUDED.ocf,eps=EXCLUDED.eps,bps=EXCLUDED.bps,ocf_per_share=EXCLUDED.ocf_per_share,roic=EXCLUDED.roic,report_type=EXCLUDED.report_type`);
-        written = records.length;
-        result = { step: 'finance-upload', written, timeElapsed: Date.now() - startTime };
-      }
+    } else if (step === 'finance-upload' || step === 'valuation-upload') {
+      const records = req.body?.records ?? [];
+      if (!Array.isArray(records)) return res.status(400).json({ error: 'records 必须为数组', index: 0, field: 'records' });
+      if (!records.length) return res.json({ step, error: 'no records', written: 0 });
 
-    } else if (step === 'valuation-upload') {
-      // === 批量上传估值数据(PE/PB/股息率等) ===
-      const records = req.body?.records || [];
-      if (records.length === 0) {
-        result = { step: 'valuation-upload', error: 'no records', written: 0 };
-      } else {
-        const today = dayjs().format('YYYYMMDD');
-        const valuesStr = records.map(r =>
-          `('${r.code}','${r.trade_date || today}',${r.pe ?? 'NULL'},${r.pe_ttm ?? 'NULL'},${r.pb ?? 'NULL'},${r.ps ?? 'NULL'},${r.dv_ratio ?? 'NULL'},${r.total_mv ?? 'NULL'},${r.circ_mv ?? 'NULL'})`
-        ).join(',');
-        await dbRun(`INSERT INTO valuation (code,trade_date,pe,pe_ttm,pb,ps,dv_ratio,total_mv,circ_mv) VALUES ${valuesStr}
-          ON CONFLICT(code,trade_date) DO UPDATE SET pe=EXCLUDED.pe,pe_ttm=EXCLUDED.pe_ttm,pb=EXCLUDED.pb,ps=EXCLUDED.ps,dv_ratio=EXCLUDED.dv_ratio,total_mv=EXCLUDED.total_mv,circ_mv=EXCLUDED.circ_mv`);
+      const finance = step === 'finance-upload';
+      const table = finance ? 'financial_indicator' : 'valuation';
+      const dateField = finance ? 'report_date' : 'trade_date';
+      const numeric = finance
+        ? ['roe', 'roa', 'gross_margin', 'net_margin', 'revenue', 'revenue_yoy', 'net_profit',
+          'net_profit_yoy', 'debt_ratio', 'current_ratio', 'ocf', 'eps', 'bps', 'ocf_per_share', 'roic']
+        : ['pe', 'pe_ttm', 'pb', 'ps', 'dv_ratio', 'total_mv', 'circ_mv'];
+      const columns = ['code', dateField, ...numeric];
+      if (finance) columns.push('report_type');
+      const args = [];
+      for (const [index, r] of records.entries()) {
+        let field;
+        if (!validStockCode(r?.code)) field = 'code';
+        else if (!validUploadDate(r[dateField])) field = dateField;
+        else field = numeric.find(c => r[c] != null && !Number.isFinite(r[c]));
+        if (field) return res.status(400).json({ error: '记录字段非法', index, field });
+        // 日期统一存 8 位：表里既有数据是 YYYYMMDD，带横杠入库会让 MAX(trade_date) 与 join 失配
+        args.push(r.code, r[dateField].replace(/-/g, ''), ...numeric.map(c => r[c] ?? null));
+        if (finance) args.push(r.report_type ?? '');
+      }
+      const updateSet = columns.slice(2).map(c => `${c}=EXCLUDED.${c}`).join(',');
+      await dbRun(`INSERT INTO ${table} (${columns.join(',')}) VALUES ${valuePlaceholders(records, columns)}
+        ON CONFLICT (code,${dateField}) DO UPDATE SET ${updateSet}`, args);
+      if (!finance) {
         // 同时更新stock_score的pe字段（最新的）
         for (const r of records) {
           if (r.pe != null) {
             try { await dbRun(`UPDATE stock_score SET pe = ? WHERE code = ? AND strategy = 'value' AND trade_date = (SELECT MAX(trade_date) FROM stock_score WHERE code = ? AND strategy='value')`, [r.pe, r.code, r.code]); } catch(e) {}
           }
         }
-        result = { step: 'valuation-upload', written: records.length, timeElapsed: Date.now() - startTime };
       }
+      result = { step, written: records.length, timeElapsed: Date.now() - startTime };
 
     } else if (step === 'pool') {
       // === 股票池刷新（分批拉行情）===
@@ -931,8 +957,8 @@ app.post('/api/sync/step', async (req, res) => {
         nextStep = 'finance';
         const r = await runStepFinance(startTime, batchSize * 2);
         stepResult = r;
-      } else if (status.scores < status.pool && !legacyScoringDisabled) {
-        // 评分不够→评分（旧引擎，可通过 DISABLE_LEGACY_SCORING=true 关闭）
+      } else if (status.scores < status.pool && legacyScoringEnabled) {
+        // 评分不够→评分（旧引擎，仅 ENABLE_LEGACY_SCORING=1 开启）
         nextStep = 'score';
         await scoreAllStocks(false, userSettings);
         stepResult = { subStep: 'score', done: true };
@@ -960,7 +986,7 @@ app.post('/api/sync/step', async (req, res) => {
 });
 
 // 清理退市/无效股票：从所有相关表删除指定code
-app.post('/api/cleanup/remove-stocks', async (req, res) => {
+app.post('/api/cleanup/remove-stocks', requireAdmin, async (req, res) => {
   try {
     const codes = (req.body?.codes || []).map(c => String(c).replace(/^(sh|sz|bj)/, '')).filter(c => /^\d{6}$/.test(c));
     if (codes.length === 0) return res.status(400).json({ error: 'codes 必须是非空6位数字数组', given: req.body?.codes });
@@ -1396,8 +1422,8 @@ async function saveSettingsToDB(settings) {
 let userSettings = { ...defaultSettings };
 
 app.get('/api/settings', (req, res) => res.json(userSettings));
-app.post('/api/settings', async (req, res) => {
-  // 公开的 /api/settings 不接受管理员密钥键，否则任何人可绕过认领流程写入
+app.post('/api/settings', requireAdmin, async (req, res) => {
+  // /api/settings 不接受管理员密钥键，避免绕过认领流程写入
   const incoming = { ...(req.body || {}) };
   delete incoming[ADMIN_SECRET_KEY];
   userSettings = { ...defaultSettings, ...incoming };
@@ -1405,7 +1431,7 @@ app.post('/api/settings', async (req, res) => {
   setTimeout(async () => {
     try {
       console.log('[settings] 设置已变更，更新评分与信号...');
-      if (!legacyScoringDisabled) await scoreAllStocks(true, userSettings);
+      if (legacyScoringEnabled) await scoreAllStocks(true, userSettings);
       console.log('[settings] 更新完成');
     } catch(e) { console.error('[settings] 重新评分失败:', e.message); }
   }, 100);
@@ -1441,6 +1467,13 @@ app.get('/api/health/db', async (req, res) => {
   const t0 = Date.now();
   const dbKind = usePostgres ? 'postgres' : 'sqlite';
   res.set('Cache-Control', 'no-store');
+  const failure = (error, missing_columns = []) => {
+    const migration_errors = getMigrationErrors();
+    return res.status(503).json({ ok: false, db: dbKind, error, latency_ms: Date.now() - t0, boot_id: BOOT_ID,
+      ...(missing_columns.length ? { missing_columns } : {}),
+      ...(migration_errors.length ? { migration_errors } : {}) });
+  };
+  if (!usePostgres && process.env.NODE_ENV !== 'localdev') return failure('生产环境未配置数据库连接');
   let timer = null;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error('db ping timeout 5s')), 5000);
@@ -1450,9 +1483,18 @@ app.get('/api/health/db', async (req, res) => {
     await Promise.race([dbIsReady(), timeout]);
     const row = await Promise.race([dbGet('SELECT 1 AS ok'), timeout]);
     if (!row) throw new Error('db ping 返回空结果');
+    const sql = usePostgres
+      ? "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'stock_score'"
+      : 'PRAGMA table_info(stock_score)';
+    const columns = await Promise.race([dbAll(sql), timeout]);
+    // PostgreSQL 将未加引号的 score_E、score_M 折叠为小写。
+    const names = new Set(columns.map(c => (c.column_name ?? c.name).toLowerCase()));
+    const missing = ['score_E', 'score_M', 'sw_l1', 'total_score', 'signal'].filter(c => !names.has(c.toLowerCase()));
+    if (missing.length) return failure('stock_score 缺少关键列', missing);
+    if (getMigrationErrors().length) return failure('数据库迁移失败');
     res.json({ ok: true, db: dbKind, latency_ms: Date.now() - t0, boot_id: BOOT_ID });
   } catch (e) {
-    res.status(503).json({ ok: false, db: dbKind, error: e.message, latency_ms: Date.now() - t0, boot_id: BOOT_ID });
+    return failure(e.message);
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1569,7 +1611,7 @@ app.get('/api/datasource', async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/datasource', async (req, res) => {
+app.post('/api/datasource', requireAdmin, async (req, res) => {
   try { const { source } = req.body; const result = await ds.setSource(source); res.json({ ok: true, ...result }); }
   catch(e) { res.status(400).json({ error: e.message }); }
 });
@@ -1583,13 +1625,13 @@ app.get('/api/stock-pool', async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/stock-pool/refresh', async (req, res) => {
+app.post('/api/stock-pool/refresh', requireAdmin, async (req, res) => {
   try { const result = await stockPool.updateStockPool(200); res.json({ ok: true, ...result }); }
   catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 // 动态Universe更新（每月执行一次，或手动触发）
-app.post('/api/universe/refresh', async (req, res) => {
+app.post('/api/universe/refresh', requireAdmin, async (req, res) => {
   try {
     const result = await stockPool.updateUniverse();
     res.json({ ok: true, ...result });
@@ -1606,7 +1648,7 @@ app.get('/api/universe/stats', async (req, res) => {
 });
 
 // 批量上传Universe数据（本地脚本使用）
-app.post('/api/universe/upload-batch', async (req, res) => {
+app.post('/api/universe/upload-batch', requireAdmin, async (req, res) => {
   try {
     const { stocks } = req.body;
     if (!Array.isArray(stocks) || stocks.length === 0) {
@@ -1645,7 +1687,7 @@ app.post('/api/universe/upload-batch', async (req, res) => {
 });
 
 // 重置Universe（清除in_universe标记，为批量上传做准备）
-app.post('/api/universe/reset', async (req, res) => {
+app.post('/api/universe/reset', requireAdmin, async (req, res) => {
   try {
     await dbRun(`UPDATE stock_universe SET in_universe=0`);
     res.json({ ok: true });
@@ -1768,19 +1810,39 @@ app.post('/api/klines/upload', async (req, res) => {
 // 字段映射：V→valuation_score  Q→quality_score  T→technical_score  M→fund_score
 //           G/F/L→各自新列      rating→signal（buy/watch/hold/sell 与前端一致）
 // 目的：旧版 value_score 引擎下线后，前端无需改造即可展示新打分。
-app.post('/api/scores/upload', async (req, res) => {
+app.post('/api/scores/upload', requireAdmin, async (req, res) => {
   try {
-    const { trade_date, rows, strategy: strategyIn } = req.body || {};
-    if (!trade_date) return res.status(400).json({ error: '缺少 trade_date' });
-    if (!Array.isArray(rows) || rows.length === 0) return res.status(400).json({ error: 'rows 数组为空' });
+    const { trade_date: date, rows, strategy = 'phase15' } = req.body || {};
+    if (!validUploadDate(date)) return res.status(400).json({ error: 'trade_date 格式非法' });
+    const trade_date = date.replace(/-/g, '');
+    if (strategy !== 'phase15') return res.status(400).json({ error: '不支持的 strategy' });
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ error: 'rows 数组为空', invalid: [], invalid_count: 0 });
+    }
+
+    const valid = new Map();
+    const invalid = [];
+    for (const [index, r] of rows.entries()) {
+      const code = r?.code ?? null;
+      let reason;
+      if (!validStockCode(code)) reason = 'code';
+      else if (typeof r.rating !== 'string' || !/^(buy|watch|hold|sell)$/i.test(r.rating)) reason = 'rating';
+      else reason = ['total_score', 'score_V', 'score_E', 'score_M'].find(c => !Number.isFinite(r[c]));
+      if (reason) {
+        invalid.push({ index, code, reason });
+        continue;
+      }
+      if (valid.has(code)) invalid.push({ index: valid.get(code).index, code, reason: 'duplicate' });
+      valid.set(code, { index, row: r });
+    }
+    invalid.sort((a, b) => a.index - b.index);
+    if (!valid.size) return res.status(400).json({ error: '无有效评分行', invalid, invalid_count: invalid.length });
 
     // 同时写入 'phase15'（新打分标识）和 'value'（兼容旧前端查询）两个strategy
     const strategies = ['phase15', 'value'];
-    const useStrategy = strategyIn && !strategies.includes(strategyIn) ? [strategyIn, 'value'] : strategies;
-
     const COLS = ['code','trade_date','strategy','name','industry','sw_l1',
       'quality_score','valuation_score','technical_score','fund_score','sentiment_score',
-      'score_E','score_G','score_F','score_L','total_score','signal','rank_num','market_pct',
+      'score_E','score_M','score_G','score_F','score_L','total_score','signal','rank_num','market_pct',
       'current_price','pe','pb','mktcap_yi','np_mom','volatility_20d','ret_20d','ret_60d'];
     const PH = COLS.map(() => '?').join(',');
 
@@ -1788,16 +1850,16 @@ app.post('/api/scores/upload', async (req, res) => {
     const infoStmts = [];
     const valStmts = [];
     const nowStr = dayjs().format('YYYY-MM-DD HH:mm:ss');
-    for (const r of rows) {
-      for (const strat of useStrategy) {
+    for (const { row: r } of valid.values()) {
+      for (const strat of strategies) {
         stmts.push({
           sql: `INSERT OR REPLACE INTO stock_score (${COLS.join(',')}) VALUES (${PH})`,
           args: [
-            String(r.code), String(trade_date), strat, r.name ?? null, r.sw_l1 ?? null, r.sw_l1 ?? null,
+            r.code, trade_date, strat, r.name ?? null, r.sw_l1 ?? null, r.sw_l1 ?? null,
             // v3.0: quality←score_E(盈利动量), valuation←score_V, technical←score_M(资金面观察位)
-            r.score_E ?? null, r.score_V ?? null, r.score_M ?? null, r.score_M ?? null, null,
-            r.score_E ?? null, null, null, null, r.total_score ?? null,
-            (r.rating ?? 'hold').toLowerCase(), r.rank ?? null, r.market_pct ?? null,
+            r.score_E, r.score_V, r.score_M, r.score_M, null,
+            r.score_E, r.score_M, null, null, null, r.total_score,
+            r.rating.toLowerCase(), r.rank ?? null, r.market_pct ?? null,
             r.price ?? null, r.pe ?? null, r.pb ?? null, r.mktcap_yi ?? null, r.np_mom ?? null,
             r.volatility_20d ?? null, r.ret_20d ?? null, r.ret_60d ?? null,
           ],
@@ -1808,30 +1870,21 @@ app.post('/api/scores/upload', async (req, res) => {
         const market = r.code.startsWith('6') || r.code.startsWith('9') ? 'SH' : 'SZ';
         infoStmts.push({
           sql: `INSERT OR REPLACE INTO stock_info (code,name,market,total_mv,circ_mv,updated_at,is_st) VALUES (?,?,?,?,?,?,?)`,
-          args: [String(r.code), r.name, market, r.mktcap_yi, r.mktcap_yi, nowStr, (r.name && r.name.includes('ST')) ? 1 : 0],
+          args: [r.code, r.name, market, r.mktcap_yi, r.mktcap_yi, nowStr, (r.name && r.name.includes('ST')) ? 1 : 0],
         });
       }
       // 同步更新 valuation（pe）
       if (r.pe != null) {
         valStmts.push({
           sql: `INSERT OR REPLACE INTO valuation (code,trade_date,pe,pb,total_mv) VALUES (?,?,?,?,?)`,
-          args: [String(r.code), String(trade_date), r.pe ?? null, r.pb ?? null, r.mktcap_yi ?? null],
+          args: [r.code, trade_date, r.pe ?? null, r.pb ?? null, r.mktcap_yi ?? null],
         });
       }
     }
 
-    let written = 0;
-    for (let i = 0; i < stmts.length; i += 200) {
-      await dbBatch(stmts.slice(i, i + 200));
-      written += Math.min(200, stmts.length - i);
-    }
-    if (infoStmts.length > 0) {
-      for (let i = 0; i < infoStmts.length; i += 200) await dbBatch(infoStmts.slice(i, i + 200));
-    }
-    if (valStmts.length > 0) {
-      for (let i = 0; i < valStmts.length; i += 200) await dbBatch(valStmts.slice(i, i + 200));
-    }
-    res.json({ ok: true, trade_date, strategy: useStrategy, written: rows.length, score_rows: stmts.length });
+    await dbBatch([...stmts, ...infoStmts, ...valStmts]);
+    res.json({ ok: true, trade_date, strategy: strategies, written: valid.size, score_rows: stmts.length,
+      invalid, invalid_count: invalid.length });
   } catch (e) {
     console.error('scores/upload error:', e.message);
     res.status(500).json({ error: e.message });
@@ -1846,20 +1899,29 @@ app.post('/api/admin/claim-secret', async (req, res) => {
   try {
     const secret = String((req.body || {}).secret || '').trim();
     if (secret.length < 32) return res.status(400).json({ error: '密钥长度不足 32 位' });
-    const current = await getAdminSecret();
-    if (current) {
-      if (req.get('x-admin-secret') !== current) {
-        return res.status(403).json({ error: '管理员密钥已认领，更换需带当前 x-admin-secret' });
-      }
-      await dbBatch([{ sql: 'INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)', args: [ADMIN_SECRET_KEY, secret, dayjs().format('YYYY-MM-DD HH:mm:ss')] }]);
-      setAdminSecretCache(secret);
-      console.log(`[admin-secret] 已更换（来自 ${req.ip}）`);
-      return res.json({ ok: true, rotated: true });
+    if (process.env.ADMIN_SECRET) {
+      return res.status(409).json({ error: '管理员密钥由环境变量托管，库内轮换无效' });
     }
-    await dbBatch([{ sql: 'INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)', args: [ADMIN_SECRET_KEY, secret, dayjs().format('YYYY-MM-DD HH:mm:ss')] }]);
+    let current = await getAdminSecretState();
+    const args = [ADMIN_SECRET_KEY, secret, dayjs().format('YYYY-MM-DD HH:mm:ss')];
+    if (current.state === 'missing') {
+      const { changes } = await dbRun('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO NOTHING', args);
+      if (changes === 1) {
+        setAdminSecretCache(secret);
+        console.log(`[admin-secret] ✅ 首次认领完成（来自 ${req.ip}）`);
+        return res.json({ ok: true, claimed: true });
+      }
+      // 并发认领已抢先写入，重新读取获胜方的密钥。
+      current = await getAdminSecretState();
+    }
+    if (current.state === 'error') return res.status(503).json({ error: '管理员密钥读取失败' });
+    if (current.state !== 'ok' || req.get('x-admin-secret') !== current.secret) {
+      return res.status(403).json({ error: '管理员密钥已认领，更换需带当前 x-admin-secret' });
+    }
+    await dbRun('INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)', args);
     setAdminSecretCache(secret);
-    console.log(`[admin-secret] ✅ 首次认领完成（来自 ${req.ip}）`);
-    res.json({ ok: true, claimed: true });
+    console.log(`[admin-secret] 已更换（来自 ${req.ip}）`);
+    res.json({ ok: true, rotated: true });
   } catch (e) {
     console.error('[admin-secret] 认领失败:', e.message);
     res.status(500).json({ error: e.message });
@@ -1878,7 +1940,8 @@ const RESETTABLES = [
 app.post('/api/admin/reset-data', async (req, res) => {
   try {
     const { secret, tables = [], dry_run = true } = req.body || {};
-    const expected = await getAdminSecret();
+    const { state, secret: expected } = await getAdminSecretState();
+    if (state === 'error') return res.status(503).json({ error: '管理员密钥读取失败' });
     if (!expected) return res.status(503).json({ error: '服务端未配置管理员密钥，接口已禁用' });
     if (secret !== expected) return res.status(403).json({ error: 'secret 不正确' });
     if (!Array.isArray(tables) || tables.length === 0) return res.status(400).json({ error: 'tables 为空' });
@@ -1913,7 +1976,7 @@ app.post('/api/admin/reset-data', async (req, res) => {
   }
 });
 
-app.post('/api/stock-pool/add', async (req, res) => {
+app.post('/api/stock-pool/add', requireAdmin, async (req, res) => {
   try {
     const { code, name } = req.body;
     if (!code) return res.status(400).json({ error: '缺少code' });
@@ -1944,7 +2007,7 @@ app.get('/api/portfolio', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/portfolio', async (req, res) => {
+app.post('/api/portfolio', requireAdmin, async (req, res) => {
   try {
     const { code, name, buy_price, shares, buy_date, strategy = 'value' } = req.body;
     if (!code || !buy_price || !shares) return res.status(400).json({ error: '缺少必填字段' });
@@ -1958,7 +2021,7 @@ app.post('/api/portfolio', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/api/portfolio/:code', async (req, res) => {
+app.delete('/api/portfolio/:code', requireAdmin, async (req, res) => {
   try { await dbRun(`UPDATE portfolio SET status='closed' WHERE code=?`, [req.params.code]); res.json({ success: true }); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -2571,8 +2634,10 @@ app.get('/api/ops/status', async (req, res) => {
 
 app.get('/api/jobs', async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({
-    manualRunAvailable: Boolean(await getAdminSecret()),
+  const { state } = await getAdminSecretState();
+  res.status(state === 'error' ? 503 : 200).json({
+    manualRunAvailable: state === 'ok',
+    ...(state === 'error' ? { error: '管理员密钥读取失败' } : {}),
     jobs: Array.from(jobs.values(), ({ state }) => state),
   });
 });
@@ -2711,7 +2776,7 @@ async function runAutoSync(mode = 'incremental') {
       console.log(`[cron] 技术指标: ${indCount}支`);
 
       // 4. 评分（syncFinance=true：仅对缺少财务数据的股票拉取，已有数据的不重复拉）
-      if (!legacyScoringDisabled) {
+      if (legacyScoringEnabled) {
         await scoreAllStocks(true, currentSettings);
         console.log('[cron] 评分完成');
       }
@@ -2719,7 +2784,7 @@ async function runAutoSync(mode = 'incremental') {
     } else {
       // 增量同步：只更新行情+K线+快速评分（不重算指标和拥挤度）
       console.log('[cron] 增量模式：跳过技术指标/拥挤度重算');
-      if (!legacyScoringDisabled) {
+      if (legacyScoringEnabled) {
         await scoreAllStocks(false, currentSettings);
         console.log('[cron] 快速评分完成');
       }
@@ -2856,7 +2921,7 @@ app.listen(PORT, '0.0.0.0', async () => {
       console.log(`[init] 行情更新完成: ${quotes.length} 支`);
 
       // 只在评分数据完全缺失时做快速评分（不拉财务，不算拥挤度）
-      if (legacyScoringDisabled) return;
+      if (!legacyScoringEnabled) return;
       const scoredRow = await dbGet('SELECT COUNT(DISTINCT code) as c FROM stock_score');
       if (scoredRow.c === 0) {
         console.log('[init] 无评分数据，快速评分中...');

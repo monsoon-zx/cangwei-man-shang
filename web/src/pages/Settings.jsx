@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Card, Typography, Row, Col, Slider, Switch, Button, Space, Form, Select, InputNumber,
+  Card, Typography, Row, Col, Slider, Switch, Button, Space, Form, Select, Input, InputNumber,
   message, Divider, Tag, Statistic, Table, Alert, Descriptions, Progress, Modal, List,
   Tooltip, Spin, Popconfirm,
 } from 'antd';
@@ -9,8 +9,19 @@ import {
   CheckCircleOutlined, LoadingOutlined, CloseCircleOutlined, SyncOutlined,
   GlobalOutlined, ApiOutlined, ControlOutlined, HistoryOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
+import { getAdminSecret, setAdminSecret, clearAdminSecret } from '../api';
 
 const { Title, Text } = Typography;
+
+async function readWriteResponse(r) {
+  if (r.ok) return r.json();
+  const data = await r.json().catch(() => null);
+  if (r.status === 401 || r.status === 503) {
+    const hint = '需要管理员密钥：请在页面顶部填写后重试';
+    throw new Error(data?.error ? `${hint}（${data.error}）` : hint);
+  }
+  throw new Error(data?.error || `请求失败（HTTP ${r.status}）`);
+}
 
 const stageMeta = {
   init:      { label: '初始化',    color: 'var(--accent)' },
@@ -26,6 +37,7 @@ const stageMeta = {
 
 export default function Settings() {
   const [form] = Form.useForm();
+  const [adminSecret, setSecret] = useState(getAdminSecret);
   const [syncing, setSyncing] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0);
@@ -74,6 +86,14 @@ export default function Settings() {
     };
   }, []);
 
+  const handleSecretChange = (value) => {
+    if (value) setAdminSecret(value);
+    else clearAdminSecret();
+    const saved = getAdminSecret();
+    setSecret(saved);
+    if (saved !== value) message.error('无法更新管理员密钥，请检查浏览器会话存储权限');
+  };
+
   const loadDataSource = async () => {
     setDsLoading(true);
     try {
@@ -88,9 +108,9 @@ export default function Settings() {
     try {
       const r = await fetch('/api/datasource', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-admin-secret': getAdminSecret() },
         body: JSON.stringify({ source: value }),
-      }).then(r => r.json());
+      }).then(readWriteResponse);
       if (r.ok) {
         message.success(`已切换到 ${r.label}`);
         setSelectedDs(value);
@@ -180,14 +200,15 @@ export default function Settings() {
     try {
       const startRes = await fetch('/api/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-admin-secret': getAdminSecret() },
         body: JSON.stringify({ mode }),
-      }).then(r => r.json());
+      }).then(readWriteResponse);
       if (startRes.status === 'running') {
         addLog('init', '同步已在进行中，连接进度...', 'warn');
       }
       connectSSE();
     } catch(e) {
+      message.error(e.message);
       setSyncError(e.message);
       addLog('error', '启动失败: ' + e.message, 'error');
       setSyncing(false);
@@ -204,17 +225,19 @@ export default function Settings() {
     setSaving(true);
     try {
       const values = form.getFieldsValue();
-      localStorage.setItem('cwms_settings', JSON.stringify(values));
       const res = await fetch('/api/settings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-admin-secret': getAdminSecret() },
         body: JSON.stringify(values),
-      }).then(r => r.json());
+      }).then(readWriteResponse);
       if (res.ok) {
+        localStorage.setItem('cwms_settings', JSON.stringify(values));
         message.success('设置已保存，系统正在使用新参数重新评分...');
       } else {
         message.error('保存失败');
       }
+    } catch(e) {
+      message.error(e.message);
     } finally { setSaving(false); }
   };
 
@@ -226,6 +249,20 @@ export default function Settings() {
         <Title level={4} style={{ margin: 0, fontWeight: 700 }}><ControlOutlined style={{color:'var(--accent)',marginRight:6}}/>策略配置</Title>
         <Text type="secondary" style={{ fontSize: 12 }}>调整评分权重、信号阈值、同步设置（保存后自动重新计算评分）</Text>
       </div>
+
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Text>管理员密钥（写接口鉴权，仅保存在当前浏览器会话）</Text>
+        <Input.Password
+          aria-label="管理员密钥"
+          style={{ width: 320 }}
+          autoComplete="off"
+          visibilityToggle={false}
+          value={adminSecret}
+          onChange={e => handleSecretChange(e.target.value)}
+        />
+        <Button onClick={() => handleSecretChange('')}>清除</Button>
+        {adminSecret && <Tag color="green">已设置</Tag>}
+      </Space>
 
       <Row gutter={[16,16]}>
         <Col span={12}>
