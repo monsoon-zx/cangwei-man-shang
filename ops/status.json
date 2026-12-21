@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-21T15:54:52+08:00",
- "generated_at_text": "2026-12-21 15:54",
+ "generated_at": "2026-12-21T16:15:00+08:00",
+ "generated_at_text": "2026-12-21 16:15",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-21 20:00",
-   "next_in_min": 245,
+   "next_in_min": 224,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -50,7 +50,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-21 20:45",
-   "next_in_min": 290,
+   "next_in_min": 269,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -81,37 +81,37 @@
    "desc": "引擎推 K 线 → 下单清单 → 推脱敏简报",
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
-   "next_run": "2026-12-21 16:05",
-   "next_in_min": 10,
+   "next_run": "2026-12-21 20:05",
+   "next_in_min": 229,
    "state": "ok",
-   "note": "上次推进 2026-12-21 12:05:13（3.8 小时前）",
+   "note": "上次推进 2026-12-21 16:05:22（0.2 小时前）",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
-    "start": "2026-12-21 12:05:00",
-    "end": "2026-12-21 12:05:33",
-    "duration_s": 33,
-    "runs_today": 4,
+    "start": "2026-12-21 16:05:00",
+    "end": "2026-12-21 16:07:02",
+    "duration_s": 122,
+    "runs_today": 5,
     "log_tail": [
-     "[2026-12-21 12:05:13] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
-     "[2026-12-21 12:05:20] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
-     "[2026-12-21 12:05:20] 步骤2 退出码=0",
-     "[2026-12-21 12:05:21] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
-     "✅ 已推送 brief 分支：brief: 净值指数 130.67 / 回撤 -1.37% @ 2026-12-21 00:00:00 UTC",
-     "[2026-12-21 12:05:33] 步骤3 退出码=0"
+     "[2026-12-21 16:05:28] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
+     "[2026-12-21 16:06:05] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
+     "[2026-12-21 16:06:06] 步骤2 退出码=0",
+     "[2026-12-21 16:06:06] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
+     "✅ 已推送 brief 分支：brief: 净值指数 130.67 / 回撤 -1.37% @ 2026-12-21 04:00:00 UTC",
+     "[2026-12-21 16:07:02] 步骤3 退出码=0"
     ]
    },
    "outputs": [
     {
      "label": "策略权益",
      "value": "1,037,378 U · 2 仓",
-     "as_of": "2026-12-21 00:00:00",
+     "as_of": "2026-12-21 04:00:00",
      "ok": true
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2026-12-21 00:00:00 · 第 417 轮",
-     "as_of": "2026-12-21 00:00:00",
+     "value": "末根 2026-12-21 04:00:00 · 第 418 轮",
+     "as_of": "2026-12-21 04:00:00",
      "ok": true
     }
    ]
@@ -123,7 +123,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-21 22:00",
-   "next_in_min": 365,
+   "next_in_min": 344,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
@@ -131,12 +131,12 @@
     {
      "label": "脱敏简报（线上可取）",
      "value": "净值指数 130.67 · 回撤 -1.37%",
-     "as_of": "2026-12-21T12:05:24",
+     "as_of": "2026-12-21T16:06:41",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2026-12-21 00:00:00",
+     "value": "2026-12-21 04:00:00",
      "as_of": null,
      "ok": true
     }
