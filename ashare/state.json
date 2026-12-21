@@ -10,7 +10,7 @@
       "entry_price": 8.7,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 8.57
+      "last_price": 9.02
     },
     "002396": {
       "name": "星网锐捷",
@@ -19,7 +19,7 @@
       "entry_price": 24.66,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 24.73
+      "last_price": 25.29
     },
     "002635": {
       "name": "安洁科技",
@@ -28,7 +28,7 @@
       "entry_price": 12.4,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 13.21
+      "last_price": 13.58
     },
     "002841": {
       "name": "视源股份",
@@ -37,7 +37,7 @@
       "entry_price": 40.84,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 43.1
+      "last_price": 44.26
     },
     "301308": {
       "name": "江波龙",
@@ -46,7 +46,7 @@
       "entry_price": 198.38,
       "entry_date": "2026-12-11",
       "halt_below": null,
-      "last_price": 194.58
+      "last_price": 194.59
     },
     "000063": {
       "name": "中兴通讯",
@@ -55,59 +55,83 @@
       "entry_price": 27.05,
       "entry_date": "2026-12-16",
       "halt_below": null,
-      "last_price": 27.67
+      "last_price": 28.35
     }
   },
-  "last_signal_date": "2026-12-17",
-  "last_exec_date": "2026-12-18",
+  "last_signal_date": "2026-12-18",
+  "last_exec_date": "2026-12-21",
   "pending": {
-    "signal_date": "2026-12-18",
+    "signal_date": "2026-12-21",
     "items": [
       {
         "code": "301308",
         "name": "江波龙",
         "track": "半导体/芯片",
-        "score": 87.93,
+        "score": 87.39,
         "rating": "Buy",
-        "weight_pct": 10.57
+        "weight_pct": 6.61
       },
       {
         "code": "002635",
         "name": "安洁科技",
         "track": "消费电子",
-        "score": 85.91,
+        "score": 84.92,
         "rating": "Buy",
-        "weight_pct": 12.0
+        "weight_pct": 10.39
       },
       {
         "code": "002841",
         "name": "视源股份",
         "track": "消费电子",
-        "score": 83.71,
+        "score": 83.72,
         "rating": "Buy",
         "weight_pct": 12.0
+      },
+      {
+        "code": "000049",
+        "name": "德赛电池",
+        "track": "电池",
+        "score": 83.41,
+        "rating": "Buy",
+        "weight_pct": 12.0
+      },
+      {
+        "code": "002812",
+        "name": "恩捷股份",
+        "track": "电池",
+        "score": 77.11,
+        "rating": "Buy",
+        "weight_pct": 11.8
       },
       {
         "code": "002194",
         "name": "武汉凡谷",
         "track": "光模块",
-        "score": 75.28,
+        "score": 75.81,
         "rating": "Watch",
-        "weight_pct": 12.0
+        "weight_pct": 9.21
+      },
+      {
+        "code": "300438",
+        "name": "鹏辉能源",
+        "track": "电池",
+        "score": 72.87,
+        "rating": "Watch",
+        "weight_pct": 8.59
       },
       {
         "code": "002396",
         "name": "星网锐捷",
         "track": "光模块",
-        "score": 67.23,
+        "score": 68.19,
         "rating": "Watch",
-        "weight_pct": 11.85
+        "weight_pct": 7.35
       },
       {
         "code": "000063",
         "name": "中兴通讯",
         "track": "光模块",
-        "score": 66.48,
+        "score": 66.75,
         "rating": "Watch",
         "weight_pct": 12.0
       }
@@ -183,6 +207,16 @@
       "turnover_pct": 0.0,
       "cost": 0,
       "ret_pct": 1.276
+    },
+    {
+      "date": "2026-12-21",
+      "equity": 1031529.54,
+      "cash": 286347.54,
+      "position_value": 745182.0,
+      "n_positions": 6,
+      "turnover_pct": 0.0,
+      "cost": 0,
+      "ret_pct": 3.153
     }
   ],
   "benchmarks": [
@@ -257,6 +291,18 @@
       "cum_bm_full": 100.2622,
       "cum_bm_track": 101.1271,
       "cum_bm_sel_ew": 101.5083
+    },
+    {
+      "date": "2026-12-21",
+      "bm_full_pct": 1.255,
+      "bm_track_pct": 1.473,
+      "bm_sel_ew_pct": 2.578,
+      "n_full": 600,
+      "n_track": 375,
+      "n_sel": 6,
+      "cum_bm_full": 101.5204,
+      "cum_bm_track": 102.617,
+      "cum_bm_sel_ew": 104.1256
     }
   ],
   "trades": [
@@ -333,8 +379,8 @@
       "reason": "桶Top1 Watch 评分67.3"
     }
   ],
-  "run_count": 10,
-  "signals_processed": 6,
+  "run_count": 11,
+  "signals_processed": 7,
   "pool_built_date": "2026-12-09",
   "first_signal_date": "2026-12-10",
   "last_sel_codes": [
