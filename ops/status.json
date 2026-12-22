@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-22T20:03:27+08:00",
- "generated_at_text": "2026-12-22 20:03",
+ "generated_at": "2026-12-22T20:23:36+08:00",
+ "generated_at_text": "2026-12-22 20:23",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-23 20:00",
-   "next_in_min": 1436,
+   "next_in_min": 1416,
    "state": "running",
    "note": "运行中或中断",
    "last_run": {
@@ -23,12 +23,12 @@
     "duration_s": null,
     "runs_today": 1,
     "log_tail": [
-     "评级分布: {'Buy': 18, 'Watch': 90, 'Hold': 402, 'Sell': 90}",
-     "  批次 1: 写入 50",
-     "  批次 2: 写入 50",
-     "  批次 3: 写入 50",
-     "  批次 4: 写入 50",
-     "  批次 5: 写入 50"
+     "[20:22:52]     进度 600/600 只 | 46800 行 | 1017s",
+     "logout success!",
+     "[20:22:54]   补量完成：46800 行，缓存 /Users/mlamp/WorkBuddy/2026-08-24-16-17-11/data/cache/kline_fill.csv（1800 只，1019s）",
+     "[20:22:54] 待处理 600 只，每只取 15 根",
+     "[20:22:55] 拼装完成：75 批 / 9000 行",
+     "[20:22:55]   其中 600 只不足 25 根（指标无法计算，仍会上传原始 K 线）"
     ]
    },
    "outputs": [
@@ -40,9 +40,9 @@
     },
     {
      "label": "线上评分上传",
-     "value": "已跳过",
-     "as_of": null,
-     "ok": false
+     "value": "600 条",
+     "as_of": "2026-12-22",
+     "ok": true
     },
     {
      "label": "线上K线直传",
@@ -65,7 +65,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-22 20:45",
-   "next_in_min": 41,
+   "next_in_min": 21,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -96,37 +96,37 @@
    "desc": "引擎推 K 线 → 下单清单 → 推脱敏简报",
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
-   "next_run": "2026-12-22 20:05",
-   "next_in_min": 1,
+   "next_run": "2026-12-23 00:05",
+   "next_in_min": 221,
    "state": "ok",
-   "note": "上次推进 2026-12-22 16:05:10（4.0 小时前）",
+   "note": "上次推进 2026-12-22 20:05:13（0.3 小时前）",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
-    "start": "2026-12-22 16:05:00",
-    "end": "2026-12-22 16:05:34",
-    "duration_s": 34,
-    "runs_today": 5,
+    "start": "2026-12-22 20:05:00",
+    "end": "2026-12-22 20:05:38",
+    "duration_s": 38,
+    "runs_today": 6,
     "log_tail": [
-     "[2026-12-22 16:05:11] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
-     "[2026-12-22 16:05:24] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
-     "[2026-12-22 16:05:24] 步骤2 退出码=0",
-     "[2026-12-22 16:05:24] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
-     "✅ 已推送 brief 分支：brief: 净值指数 130.67 / 回撤 -1.37% @ 2026-12-22 04:00:00 UTC",
-     "[2026-12-22 16:05:34] 步骤3 退出码=0"
+     "[2026-12-22 20:05:14] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
+     "[2026-12-22 20:05:24] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
+     "[2026-12-22 20:05:24] 步骤2 退出码=0",
+     "[2026-12-22 20:05:24] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
+     "✅ 已推送 brief 分支：brief: 净值指数 130.67 / 回撤 -1.37% @ 2026-12-22 08:00:00 UTC",
+     "[2026-12-22 20:05:38] 步骤3 退出码=0"
     ]
    },
    "outputs": [
     {
      "label": "策略权益",
      "value": "1,037,378 U · 2 仓",
-     "as_of": "2026-12-22 04:00:00",
+     "as_of": "2026-12-22 08:00:00",
      "ok": true
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2026-12-22 04:00:00 · 第 425 轮",
-     "as_of": "2026-12-22 04:00:00",
+     "value": "末根 2026-12-22 08:00:00 · 第 426 轮",
+     "as_of": "2026-12-22 08:00:00",
      "ok": true
     }
    ]
@@ -138,7 +138,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-22 22:00",
-   "next_in_min": 116,
+   "next_in_min": 96,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
@@ -146,12 +146,12 @@
     {
      "label": "脱敏简报（线上可取）",
      "value": "净值指数 130.67 · 回撤 -1.37%",
-     "as_of": "2026-12-22T16:05:27",
+     "as_of": "2026-12-22T20:05:27",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2026-12-22 04:00:00",
+     "value": "2026-12-22 08:00:00",
      "as_of": null,
      "ok": true
     }
