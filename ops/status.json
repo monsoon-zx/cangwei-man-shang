@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-22T23:04:52+08:00",
- "generated_at_text": "2026-12-22 23:04",
+ "generated_at": "2026-12-22T23:25:01+08:00",
+ "generated_at_text": "2026-12-22 23:25",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "4/4 个任务今日已正常完成",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-23 20:00",
-   "next_in_min": 1255,
+   "next_in_min": 1234,
    "state": "ok",
    "note": "全部步骤成功",
    "last_run": {
@@ -65,7 +65,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-23 20:45",
-   "next_in_min": 1300,
+   "next_in_min": 1279,
    "state": "ok",
    "note": "全部步骤成功",
    "last_run": {
@@ -112,9 +112,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-23 00:05",
-   "next_in_min": 60,
+   "next_in_min": 39,
    "state": "ok",
-   "note": "上次推进 2026-12-22 22:00:10（1.1 小时前）",
+   "note": "上次推进 2026-12-22 22:00:10（1.4 小时前）",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
@@ -153,7 +153,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-23 22:00",
-   "next_in_min": 1375,
+   "next_in_min": 1354,
    "state": "ok",
    "note": "全部步骤成功",
    "last_run": {
