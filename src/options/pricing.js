@@ -1,6 +1,6 @@
 /**
  * Black-Scholes 期权定价引擎
- * 支持欧式现金交割期权（Deribit风格）
+ * 支持欧式现金交割期权（USDT 线性结算）
  * 计算期权理论价格和Greeks(Delta/Gamma/Vega/Theta/Rho)
  */
 
@@ -25,7 +25,7 @@ function normPDF(x) {
  * @param {number} S - 标的价格
  * @param {number} K - 行权价
  * @param {number} T - 剩余时间（年）
- * @param {number} r - 无风险利率（Deribit BTC用永续掉期利率，通常0或负数）
+ * @param {number} r - 无风险利率
  * @param {number} sigma - 年化隐含波动率
  */
 function d1d2(S, K, T, r, sigma) {

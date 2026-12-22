@@ -36,6 +36,7 @@ const DDL_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS stock_universe (code TEXT PRIMARY KEY, name TEXT, market TEXT, total_mv REAL, circ_mv REAL, close REAL, pct_chg REAL, amount REAL, is_st INTEGER DEFAULT 0, updated_at TEXT, in_universe INTEGER DEFAULT 1)`,
   `CREATE INDEX IF NOT EXISTS idx_universe_mv ON stock_universe(total_mv DESC)`,
+  `CREATE TABLE IF NOT EXISTS option_snapshot (currency TEXT NOT NULL, snapshot_date TEXT NOT NULL, snapshot_ts TEXT, index_price REAL, option_count INTEGER, payload TEXT, PRIMARY KEY (currency, snapshot_date))`,
 ];
 
 const ALTER_COLS = [
@@ -129,6 +130,7 @@ if (usePostgres) {
     'stock_pool': ['code'],
     'app_settings': ['key'],
     'stock_universe': ['code'],
+    'option_snapshot': ['currency', 'snapshot_date'],
   };
 
   function convertInsertOrReplace(sql) {

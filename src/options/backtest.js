@@ -1,41 +1,50 @@
 /**
- * 期权策略回测引擎
- * 基于历史K线数据回测AK期权策略
- * 
+ * 期权策略回测引擎（Binance 日线 + BS 合成，无前视）
+ *
  * 支持策略:
  * 1. 买入持有 (Buy & Hold 基准)
- * 2. Covered Call 备兑看涨
- * 3. Protective Put 保护性看跌
- * 4. Gamma Explosion 末日轮策略
- * 5. Short Strangle 做空波动率
+ * 2. Covered Call 备兑看涨 [卖方]
+ * 3. Protective Put 保护性看跌 [对冲]
+ * 4. Gamma Explosion 末日轮 [买方]
+ * 5. Long Straddle 双买 [买方]
+ * 6. Short Strangle 双卖 [卖方]
+ *
+ * 波动率用法: 每个时点只用该日及之前 30 根的已实现波动率(rollingVol)，
+ * 不再用整段样本的波动率(旧版把「最后 30 根」套到全段历史，属前视)。
  */
 
-const { priceOption, timeToExpiry } = require('./pricing');
+const { priceOption } = require('./pricing');
 
-/**
- * 用BS模型模拟期权价格
- * @param {Object} params
- * @param {number} params.S - 当前价格
- * @param {number} params.K - 行权价
- * @param {number} params.daysToExpiry - 剩余天数
- * @param {number} params.iv - 隐含波动率
- * @param {string} params.type - 'call' | 'put'
- * @param {number} params.r - 利率
- */
 function simulateOptionPrice({ S, K, daysToExpiry, iv, type, r = 0 }) {
   const T = Math.max(daysToExpiry, 0) / 365.25;
   return priceOption(type, S, K, T, r, iv);
 }
 
+function intrinsic(type, S, K) {
+  return type === 'call' ? Math.max(S - K, 0) : Math.max(K - S, 0);
+}
+
 /**
- * 回测Buy & Hold（基准）
+ * 时点 i 的已实现波动率：只用 klines[0..i] 的日对数收益，不含未来数据。
  */
+function rollingVol(klines, i, lookback = 30, fallback = 0.6) {
+  if (i < 2) return fallback;
+  const start = Math.max(1, i - lookback + 1);
+  const rets = [];
+  for (let j = start; j <= i; j++) rets.push(Math.log(klines[j].close / klines[j - 1].close));
+  const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
+  const v = rets.reduce((s, x) => s + (x - mean) ** 2, 0) / rets.length;
+  const annual = Math.sqrt(v) * Math.sqrt(365);
+  return Math.min(Math.max(annual, 0.15), 3);
+}
+
 function backtestBuyAndHold(klines) {
   if (klines.length < 2) return { returns: 0, trades: 0 };
   const startPrice = klines[0].close;
   const endPrice = klines[klines.length - 1].close;
   return {
     strategy: 'Buy & Hold',
+    style: 'bench',
     returns: ((endPrice - startPrice) / startPrice) * 100,
     startPrice,
     endPrice,
@@ -44,192 +53,98 @@ function backtestBuyAndHold(klines) {
   };
 }
 
-/**
- * 回测Covered Call策略
- * 每周卖出delta≈0.2的虚值call（约高于当前价5-15%），到期时：
- * - 如果call被行权(价格>strike)，卖出持仓获得strike价格，下周继续
- * - 如果没被行权，获得权利金
- * 
- * @param {Array} klines - 日线K线 [{timestamp, open, high, low, close, volume}]
- * @param {Object} params - {deltaTarget: 0.2, iv: 0.6}
- */
-function backtestCoveredCall(klines, params = {}) {
-  const { iv = 0.6, otmPercent = 0.1, r = 0 } = params;
+// 历史快照相对价差中位数 10.1%，按中间价两侧各 5.05% 模拟成交。
+const HALF_SPREAD = 0.101 / 2;
+
+function fmtReturns(finalValue, initialValue) {
+  const returns = (finalValue / initialValue - 1) * 100;
+  return { returns: returns.toFixed(2) + '%', returnsPct: returns };
+}
+
+// 持有一单位标的，按周期卖 Call 或买 Put。波动率取开仓日的滚动已实现波动率。
+function backtestHedge(klines, params, type, period) {
+  const { otmPercent = 0.1, r = 0, iv: fallbackIv = 0.6 } = params;
   if (klines.length < 30) return { error: '需要至少30天数据' };
 
+  const covered = type === 'call';
+  const sign = covered ? -1 : 1;
+  const initialValue = klines[0].close;
+  const equity = [initialValue];
   let cash = 0;
-  let holdings = 1; // 持有1 BTC
   let trades = 0;
-  const equity = [];
-  let entryDay = 0;
-
-  // 每7天roll一次
-  const rollPeriod = 7;
-
+  let K;
+  let entryIv = fallbackIv;
   for (let i = 0; i < klines.length; i++) {
-    const k = klines[i];
-    const dayIdx = i - entryDay;
-
-    // 开仓或roll
-    if (i === 0 || (dayIdx > 0 && dayIdx % rollPeriod === 0)) {
-      const S = k.close;
-      const K = S * (1 + otmPercent);
-      const T = rollPeriod / 365.25;
-      const opt = simulateOptionPrice({ S, K, daysToExpiry: rollPeriod, iv, type: 'call', r });
-      // 收到权利金
-      cash += opt.price;
-      trades++;
-
-      // 检查到7天后是否被行权
-      if (i + rollPeriod < klines.length) {
-        const expiryK = klines[Math.min(i + rollPeriod, klines.length - 1)];
-        if (expiryK.close > K) {
-          // 被行权 - 以K卖出
-          cash += K * holdings;
-          holdings = 0;
-          // 以到期价格买回
-          holdings = cash / expiryK.close;
-          cash = 0;
-        }
+    const S = klines[i].close;
+    const daysLeft = period - i % period;
+    if (daysLeft === period) {
+      if (i > 0) cash += sign * intrinsic(type, S, K);
+      if (i === klines.length - 1) {
+        equity.push(S + cash);
+        break;
       }
+      K = S * (1 - sign * otmPercent);
+      entryIv = rollingVol(klines, i, 30, fallbackIv);
+      trades++;
     }
-
-    // 记录权益
-    const totalValue = cash + holdings * k.close;
-    equity.push({ timestamp: k.timestamp, value: totalValue, price: k.close });
+    const mid = simulateOptionPrice({ S, K, daysToExpiry: daysLeft, iv: entryIv, type, r }).price;
+    if (daysLeft === period) cash -= sign * mid * (1 + sign * HALF_SPREAD);
+    const value = i === klines.length - 1 ? mid * (1 - sign * HALF_SPREAD) : mid;
+    equity.push(S + cash + sign * value);
   }
 
-  const finalValue = cash + holdings * klines[klines.length - 1].close;
-  const initialValue = klines[0].close;
-  const returns = ((finalValue - initialValue) / initialValue) * 100;
-
+  const finalValue = equity[equity.length - 1];
   return {
-    strategy: 'Covered Call',
-    returns: returns.toFixed(2) + '%',
-    returnsPct: returns,
-    maxDrawdown: calcMaxDrawdown(equity.map(e => e.value)),
+    strategy: covered ? 'Covered Call' : 'Protective Put',
+    style: covered ? 'seller' : 'hedge',
+    ...fmtReturns(finalValue, initialValue),
+    maxDrawdown: calcMaxDrawdown(equity),
     trades,
     finalValue,
     initialValue
   };
 }
 
-/**
- * 回测Protective Put策略
- * 每月买入5% OTM put做保护
- */
-function backtestProtectivePut(klines, params = {}) {
-  const { iv = 0.6, otmPercent = 0.1, r = 0 } = params;
-  if (klines.length < 30) return { error: '需要至少30天数据' };
-
-  let cash = 0;
-  let holdings = 1;
-  let trades = 0;
-  const equity = [];
-  const putPeriod = 30; // 每月买put
-
-  let currentPut = null;
-  let putDaysLeft = 0;
-
-  for (let i = 0; i < klines.length; i++) {
-    const k = klines[i];
-
-    // 买新put（每个月或初始）
-    if (!currentPut || putDaysLeft <= 0) {
-      const S = k.close;
-      const K = S * (1 - otmPercent);
-      const opt = simulateOptionPrice({ S, K, daysToExpiry: putPeriod, iv, type: 'put', r });
-      cash -= opt.price;
-      currentPut = { K, entryPrice: S, cost: opt.price };
-      putDaysLeft = putPeriod;
-      trades++;
-    }
-
-    putDaysLeft--;
-
-    // 计算put价值
-    let putValue = 0;
-    if (currentPut && putDaysLeft >= 0) {
-      const optNow = simulateOptionPrice({ S: k.close, K: currentPut.K, daysToExpiry: putDaysLeft, iv, type: 'put', r });
-      putValue = optNow.price;
-    }
-
-    // 到期结算
-    if (putDaysLeft <= 0 && currentPut) {
-      const intrinsic = Math.max(currentPut.K - k.close, 0);
-      cash += intrinsic;
-      currentPut = null;
-    }
-
-    const totalValue = cash + holdings * k.close + putValue;
-    equity.push({ timestamp: k.timestamp, value: totalValue });
-  }
-
-  // 最后put价值
-  let finalPutValue = 0;
-  if (currentPut && putDaysLeft >= 0) {
-    const optNow = simulateOptionPrice({ S: klines[klines.length - 1].close, K: currentPut.K, daysToExpiry: putDaysLeft, iv, type: 'put', r });
-    finalPutValue = optNow.price;
-  }
-
-  const finalValue = cash + holdings * klines[klines.length - 1].close + finalPutValue;
-  const initialValue = klines[0].close;
-  const returns = ((finalValue - initialValue) / initialValue) * 100;
-
-  return {
-    strategy: 'Protective Put',
-    returns: returns.toFixed(2) + '%',
-    returnsPct: returns,
-    maxDrawdown: calcMaxDrawdown(equity.map(e => e.value)),
-    trades,
-    finalValue,
-    initialValue,
-    putCostPct: (otmPercent * 100).toFixed(0) + '% OTM'
-  };
+function backtestCoveredCall(klines, params = {}) {
+  return backtestHedge(klines, params, 'call', 7);
 }
 
-/**
- * 回测Gamma Explosion（末日轮）
- * 简化版：在检测到大波动时买入1-3天到期的OTM期权
- * 这是一个信号驱动策略，需要波动信号
- * 这里用简化规则：当日振幅超过2倍ATR时视为大波动信号
- */
+function backtestProtectivePut(klines, params = {}) {
+  return backtestHedge(klines, params, 'put', 30);
+}
+
+// 振幅超过前期平均值 1.5 倍时买入 3 天期虚值期权。
 function backtestGammaExplosion(klines, params = {}) {
-  const { iv = 0.6, otmPercent = 0.15, allocationPct = 0.02, r = 0, volLookback = 20 } = params;
+  const { otmPercent = 0.15, allocationPct = 0.02, r = 0, volLookback = 20, iv: fallbackIv = 0.6 } = params;
   if (klines.length < volLookback + 5) return { error: '数据不足' };
 
   let cash = 0;
-  let holdings = 1;
+  const holdings = 1;
   let trades = 0;
   let wins = 0;
   let losses = 0;
-  let totalPnL = 0;
-  const equity = [];
+  const equity = [klines[volLookback].close];
   let openOptions = [];
 
   for (let i = volLookback; i < klines.length; i++) {
     const k = klines[i];
     const S = k.close;
+    // 当日之前 30 根的滚动波动率(不含当日之后的任何信息)
+    const iv = rollingVol(klines, i - 1, 30, fallbackIv);
 
-    // 计算ATR
     let atr = 0;
     for (let j = i - volLookback; j < i; j++) {
       atr += klines[j].high - klines[j].low;
     }
     atr /= volLookback;
     const dailyRange = k.high - k.low;
-    const avgPrice = k.close;
 
-    // 先结算到期期权
     openOptions = openOptions.filter(opt => {
       opt.daysLeft--;
       if (opt.daysLeft <= 0) {
-        const intrinsic = opt.type === 'call'
-          ? Math.max(S - opt.K, 0)
-          : Math.max(opt.K - S, 0);
-        const pnl = intrinsic - opt.cost;
-        cash += pnl;
-        totalPnL += pnl;
+        const settle = intrinsic(opt.type, S, opt.K);
+        const pnl = (settle - opt.cost) * opt.quantity;
+        cash += settle * opt.quantity;
         trades++;
         if (pnl > 0) wins++;
         else losses++;
@@ -238,63 +153,143 @@ function backtestGammaExplosion(klines, params = {}) {
       return true;
     });
 
-    // 大波动信号：当日振幅 > 1.5倍ATR
-    if (dailyRange > 1.5 * atr) {
+    if (dailyRange > 1.5 * atr && i < klines.length - 1) {
       const isUp = k.close > klines[i - 1].close;
       const K = isUp ? S * (1 + otmPercent) : S * (1 - otmPercent);
       const type = isUp ? 'call' : 'put';
-      const premium = simulateOptionPrice({ S, K, daysToExpiry: 3, iv: iv * 1.2, type, r }).price;
+      const premium = simulateOptionPrice({ S, K, daysToExpiry: 3, iv: iv * 1.2, type, r }).price * (1 + HALF_SPREAD);
 
-      // 用allocationPct的资金买期权
       const positionValue = (cash + holdings * S) * allocationPct;
-      const quantity = premium > 0 ? positionValue / (premium * S) : 0;
+      const quantity = premium > 0 ? positionValue / premium : 0;
 
       if (quantity > 0) {
-        cash -= premium * quantity * S;
-        openOptions.push({ type, K, cost: premium, quantity: quantity * S, entryPrice: S, daysLeft: 3 });
+        cash -= premium * quantity;
+        openOptions.push({ type, K, cost: premium, quantity, daysLeft: 3 });
       }
     }
 
-    // 计算未平仓期权价值
     let optionValue = 0;
     for (const opt of openOptions) {
-      const optVal = simulateOptionPrice({ S, K: opt.K, daysToExpiry: opt.daysLeft, iv, type: opt.type, r });
-      optionValue += optVal.price * (opt.quantity / opt.entryPrice);
+      const optVal = simulateOptionPrice({ S, K: opt.K, daysToExpiry: opt.daysLeft, iv: iv * 1.2, type: opt.type, r });
+      if (i === klines.length - 1) {
+        const bid = optVal.price * (1 - HALF_SPREAD);
+        cash += bid * opt.quantity;
+        trades++;
+        if (bid > opt.cost) wins++;
+        else losses++;
+      } else {
+        optionValue += optVal.price * opt.quantity;
+      }
     }
 
-    const totalValue = cash + holdings * S + optionValue;
-    equity.push({ timestamp: k.timestamp, value: totalValue });
+    equity.push(cash + holdings * S + optionValue);
   }
 
-  // 结算剩余期权（按最后价格平仓）
-  const finalS = klines[klines.length - 1].close;
-  for (const opt of openOptions) {
-    const optVal = simulateOptionPrice({ S: finalS, K: opt.K, daysToExpiry: opt.daysLeft, iv, type: opt.type, r });
-    cash += optVal.price * (opt.quantity / opt.entryPrice);
-  }
-
-  const finalValue = cash + holdings * finalS;
+  const finalValue = equity[equity.length - 1];
   const initialValue = klines[volLookback].close;
-  const returns = ((finalValue - initialValue) / initialValue) * 100;
-  const winRate = trades > 0 ? (wins / trades * 100).toFixed(1) + '%' : 'N/A';
-
   return {
     strategy: 'Gamma Explosion (末日期权)',
-    returns: returns.toFixed(2) + '%',
-    returnsPct: returns,
-    maxDrawdown: calcMaxDrawdown(equity.map(e => e.value)),
+    style: 'buyer',
+    ...fmtReturns(finalValue, initialValue),
+    maxDrawdown: calcMaxDrawdown(equity),
     trades,
     wins,
     losses,
-    winRate,
+    winRate: trades > 0 ? (wins / trades * 100).toFixed(1) + '%' : 'N/A',
     finalValue,
     initialValue
   };
 }
 
+function roundStrike(S) {
+  if (S >= 1000) return Math.round(S / 100) * 100;
+  if (S >= 10) return Math.round(S * 2) / 2;
+  return Number(S.toPrecision(4));
+}
+
 /**
- * 计算最大回撤
+ * 双买(Long Straddle) / 双卖(Short Strangle) 的周期性回测
+ * - 双买: 每 period 天按平值买一份 call + 一份 put，付对手价；到期按内在价值结算
+ * - 双卖: 每 period 天卖 8% 虚值 call + 8% 虚值 put，收对手价；规模按「20% 逆向波动耗尽 2% 风险预算」定
  */
+function backtestVolTrade(klines, params, kind) {
+  const { r = 0, allocationPct = 0.02, period = 7, iv: fallbackIv = 0.6 } = params;
+  const isLong = kind === 'long-straddle';
+  const name = isLong ? 'Long Straddle (双买)' : 'Short Strangle (双卖)';
+  if (klines.length < 45) return { strategy: name, style: isLong ? 'buyer' : 'seller', error: '需要至少45天数据' };
+
+  const holdings = 1;
+  let cash = 0, trades = 0, wins = 0, losses = 0;
+  let pos = null;
+  const equity = [];
+
+  for (let i = 30; i < klines.length; i++) {
+    const S = klines[i].close;
+    const iv = rollingVol(klines, i, 30, fallbackIv);
+
+    if (pos) {
+      pos.daysLeft -= 1;
+      if (pos.daysLeft <= 0) {
+        const settle = pos.legs.reduce((s, l) => s + (l.side === 'long' ? 1 : -1) * intrinsic(l.type, S, l.K), 0);
+        cash += settle * pos.qty;
+        const pnl = (isLong ? settle - pos.entryUnit : pos.entryUnit - settle) * pos.qty;
+        trades++;
+        if (pnl > 0) wins++; else losses++;
+        pos = null;
+      }
+    }
+
+    if (!pos && i < klines.length - 1) {
+      const eq = cash + holdings * S;
+      const legs = isLong
+        ? [{ type: 'call', K: roundStrike(S), side: 'long' }, { type: 'put', K: roundStrike(S), side: 'long' }]
+        : [{ type: 'call', K: roundStrike(S * 1.08), side: 'short' }, { type: 'put', K: roundStrike(S * 0.92), side: 'short' }];
+      const mid = legs.reduce((s, l) => s + simulateOptionPrice({ S, K: l.K, daysToExpiry: period, iv, type: l.type, r }).price, 0);
+      const entryUnit = mid * (isLong ? 1 + HALF_SPREAD : 1 - HALF_SPREAD);
+      const qty = isLong
+        ? (entryUnit > 0 ? (eq * allocationPct) / entryUnit : 0)
+        : (eq * allocationPct) / Math.max(S * 0.20, 1e-9);
+      if (qty > 0) {
+        pos = { legs, entryUnit, qty, daysLeft: period };
+        cash += (isLong ? -1 : 1) * entryUnit * qty;
+      }
+    }
+
+    let optValue = 0;
+    if (pos) {
+      const mtm = pos.legs.reduce((s, l) => s + (l.side === 'long' ? 1 : -1) *
+        simulateOptionPrice({ S, K: l.K, daysToExpiry: Math.max(pos.daysLeft, 0), iv, type: l.type, r }).price, 0) * pos.qty;
+      // 最后一个观测日按对手价平仓
+      const exitAdj = i === klines.length - 1 ? (isLong ? 1 - HALF_SPREAD : 1 + HALF_SPREAD) : 1;
+      optValue = mtm * exitAdj;
+    }
+    equity.push(cash + holdings * S + optValue);
+  }
+
+  const initialValue = klines[30].close;
+  const finalValue = equity[equity.length - 1];
+  return {
+    strategy: name,
+    style: isLong ? 'buyer' : 'seller',
+    ...fmtReturns(finalValue, initialValue),
+    maxDrawdown: calcMaxDrawdown(equity),
+    trades,
+    wins,
+    losses,
+    winRate: trades > 0 ? (wins / trades * 100).toFixed(1) + '%' : 'N/A',
+    finalValue,
+    initialValue
+  };
+}
+
+function backtestLongStraddle(klines, params = {}) {
+  return backtestVolTrade(klines, params, 'long-straddle');
+}
+
+function backtestShortStrangle(klines, params = {}) {
+  return backtestVolTrade(klines, params, 'short-strangle');
+}
+
 function calcMaxDrawdown(values) {
   if (values.length < 2) return 0;
   let peak = values[0];
@@ -310,13 +305,17 @@ function calcMaxDrawdown(values) {
 /**
  * 运行全部策略回测对比
  * @param {Array} klines - K线数据
- * @param {Object} params - 波动率参数等
+ * @param {Object} params - otmPercent 等
  */
 function runAllBacktests(klines, params = {}) {
-  const bh = backtestBuyAndHold(klines);
-  const cc = backtestCoveredCall(klines, params);
-  const pp = backtestProtectivePut(klines, params);
-  const ge = backtestGammaExplosion(klines, params);
+  const results = [
+    backtestBuyAndHold(klines),
+    backtestCoveredCall(klines, params),
+    backtestProtectivePut(klines, params),
+    backtestGammaExplosion(klines, params),
+    backtestLongStraddle(klines, params),
+    backtestShortStrangle(klines, params),
+  ];
 
   return {
     period: klines.length > 0 ? {
@@ -324,16 +323,19 @@ function runAllBacktests(klines, params = {}) {
       end: new Date(klines[klines.length - 1].timestamp).toISOString().split('T')[0],
       days: klines.length
     } : null,
-    results: [bh, cc, pp, ge]
+    results
   };
 }
 
 module.exports = {
   simulateOptionPrice,
+  rollingVol,
   backtestBuyAndHold,
   backtestCoveredCall,
   backtestProtectivePut,
   backtestGammaExplosion,
+  backtestLongStraddle,
+  backtestShortStrangle,
   runAllBacktests,
   calcMaxDrawdown
 };

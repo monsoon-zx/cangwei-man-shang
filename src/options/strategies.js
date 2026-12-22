@@ -1,301 +1,331 @@
 /**
- * 期权策略信号模块
- * 基于AK(AlbertTheKing)交易体系的策略实现
- * 
- * 核心策略:
- * 1. Gamma Explosion (末日轮) - 买入即将到期的虚值期权博方向
- * 2. Covered Call (备兑看涨) - 持仓时卖出虚值call收权利金增强
- * 3. Protective Put (保护性看跌) - 持仓时买put防回撤
- * 4. Short Strangle (做空波动率) - 横盘时同时卖虚值call+put
- * 5. Long Straddle (做多波动率) - 重大事件前买同行权价call+put
- * 6. Bull Put Spread (牛市价差) - 看多但降低成本
- * 7. Bear Call Spread (熊市价差) - 看空但降低成本
+ * 期权策略信号模块（Binance USDT 线性期权）
+ *
+ * 买方策略: 买方单买 Call/Put 比较(buyerCandidates)、Long Straddle 双买、Gamma Explosion 末日期权
+ * 对冲策略: Protective Put 保护性看跌
+ * 卖方策略: Covered Call 备兑、Short Strangle 做空波动率
+ *
+ * 选腿规则: 先过流动性(双边有报价、相对价差 ≤ MAX_SPREAD)，
+ * 再用 Greeks / markIV 相对同到期平值的溢价定价，不再只看行权价距离。
  */
 
-const { priceOption, timeToExpiry } = require('./pricing');
+const MAX_SPREAD = 0.25;      // 相对价差上限(中间价两侧)
+const MAX_IV_PREMIUM = 0.25;  // 同到期同侧相对平值 IV 的溢价上限
+const TARGET_MOVE = 0.10;     // 买方单买的默认情景目标价: ±10%
 
-/**
- * 策略1: Gamma Explosion 末日轮信号
- * AK核心策略: 在价格拐点处买入剩余1-3天到期的虚值期权
- * 特点: 成本极低(白菜价)，判断正确可翻10-20倍，判断错误最多亏权利金
- * 
- * @param {Object} params
- * @param {number} params.currentPrice - 当前标的价格
- * @param {Array} params.chain - 期权链 {expiryDate, daysToExpiry, options:[]}
- * @param {string} params.direction - 'up'(看涨买call) | 'down'(看跌买put) | 'both'(双买)
- * @param {number} params.confidence - 方向判断置信度(0-1), 影响虚值程度选择
- * @returns {Array} 推荐的期权合约列表
- */
+// 优先窗口内最近一期，无可成交合约时再按剩余天数回退。
+function rankedExpiries(chain, min, max) {
+  return chain.filter(c => c.daysToExpiry > 0).map(c => ({
+    ...c, expiryFallback: c.daysToExpiry < min || c.daysToExpiry > max
+  })).sort((a, b) => a.expiryFallback - b.expiryFallback || a.daysToExpiry - b.daysToExpiry);
+}
+
+function expiryInfo({ expiryDate, daysToExpiry, expiryFallback }) {
+  return { expiryDate, daysToExpiry, expiryFallback };
+}
+
+// markIV 按小数(0.55)处理，兼容百分数(55)写法。
+function normIv(v) {
+  if (!(v > 0)) return null;
+  return v > 3 ? v / 100 : v;
+}
+
+function relSpread(o) {
+  const b = o.bidPrice, a = o.askPrice;
+  if (!(b > 0) || !(a > 0)) return null;
+  const mid = (a + b) / 2;
+  return (a - b) / mid;
+}
+
+// 同到期平值附近的 IV，作为「贵不贵」的参照。
+function atmIv(expiry, currentPrice) {
+  const withIv = expiry.options.filter(o => normIv(o.markIV) != null);
+  if (!withIv.length) return null;
+  const near = withIv.slice().sort((a, b) => Math.abs(a.strike - currentPrice) - Math.abs(b.strike - currentPrice)).slice(0, 2);
+  return near.reduce((s, o) => s + normIv(o.markIV), 0) / near.length;
+}
+
+function legQuality(option, expiry, currentPrice) {
+  const iv = normIv(option.markIV);
+  const atm = atmIv(expiry, currentPrice);
+  const spread = relSpread(option);
+  return {
+    delta: option.delta ?? null,
+    iv,
+    atmIV: atm,
+    ivVsAtm: iv != null && atm != null ? +((iv / atm - 1) * 100).toFixed(1) : null,
+    spreadPct: spread != null ? +(spread * 100).toFixed(1) : null,
+    volume: option.volume ?? null,
+    openInterest: option.openInterest ?? null
+  };
+}
+
+// 双边有报价且价差可接受；若全都不合格则退回「双边有报价」的集合，避免整块无信号。
+function liquid(options, side) {
+  const priced = options.filter(o => side === 'sell' ? o.bidPrice > 0 : o.askPrice > 0);
+  const tight = priced.filter(o => { const s = relSpread(o); return s != null && s <= MAX_SPREAD; });
+  return tight.length ? tight : priced;
+}
+
+// 有 Greeks 时按 |delta| 选腿，否则退回行权价距离(原逻辑)。
+function pickByDelta(options, targetAbsDelta, targetStrike) {
+  if (!options || !options.length) return null;
+  const withDelta = options.filter(o => Math.abs(o.delta || 0) > 0);
+  if (withDelta.length >= 2) {
+    return withDelta.reduce((best, o) =>
+      Math.abs(Math.abs(o.delta) - targetAbsDelta) < Math.abs(Math.abs(best.delta) - targetAbsDelta) ? o : best, withDelta[0]);
+  }
+  return findNearestOption(options, targetStrike);
+}
+
+function expiryFor(expiry) {
+  return expiryInfo({ expiryDate: expiry.expiryDate, daysToExpiry: expiry.daysToExpiry, expiryFallback: expiry.expiryFallback });
+}
+
 function gammaExplosion(params) {
   const { currentPrice, chain, direction = 'up', confidence = 0.6 } = params;
   const signals = [];
-
-  // 筛选剩余1-5天到期的期权
-  const nearExpiry = chain.filter(c => c.daysToExpiry >= 0 && c.daysToExpiry <= 5);
-  if (nearExpiry.length === 0) return signals;
-
-  // 根据置信度选择虚值程度 (置信度越低越保守，选更近的行权价)
-  // confidence 0.5 -> ~5% OTM, 0.8 -> ~15-20% OTM, 0.95 -> ~30% OTM
   const otmPercent = 0.05 + confidence * 0.25;
+  const targetDelta = 0.20;
 
-  for (const expiry of nearExpiry) {
-    const calls = expiry.options.filter(o => o.type === 'call').sort((a, b) => a.strike - b.strike);
-    const puts = expiry.options.filter(o => o.type === 'put').sort((a, b) => a.strike - b.strike);
-
-    if (direction === 'up' || direction === 'both') {
-      // 找目标行权价附近的call
-      const targetStrike = currentPrice * (1 + otmPercent);
-      const targetCall = findNearestOption(calls, targetStrike);
-      if (targetCall && targetCall.askPrice && targetCall.askPrice > 0) {
-        const costUSD = targetCall.askPrice * currentPrice; // Deribit期权以BTC计价，这里转USD
-        signals.push({
-          strategy: 'Gamma Explosion',
-          action: 'BUY',
-          option: targetCall,
-          direction: 'bullish',
-          expiryDate: expiry.expiryDate,
-          daysToExpiry: expiry.daysToExpiry,
-          reason: `${expiry.daysToExpiry}天后到期，买入${targetCall.strike}Call成本极低(约$${costUSD.toFixed(1)})，判断正确可翻5-20倍，错误最多亏权利金`,
-          riskReward: estimateGammaRR(targetCall, currentPrice, expiry.daysToExpiry, 'call'),
-          suggestedPositionPct: Math.min(0.02, confidence * 0.02), // 建议用总资金的1-2%
-          priority: confidence > 0.8 ? 'high' : 'medium'
-        });
-      }
+  for (const expiry of rankedExpiries(chain, 1, 5)) {
+    for (const type of ['call', 'put']) {
+      const call = type === 'call';
+      if (direction !== 'both' && direction !== (call ? 'up' : 'down')) continue;
+      const target = currentPrice * (1 + (call ? otmPercent : -otmPercent));
+      const strikes = expiry.options.filter(o => o.type === type && o.askPrice > 0 &&
+        (call ? o.strike > currentPrice : o.strike < currentPrice));
+      const option = pickByDelta(liquid(strikes, 'buy'), targetDelta, target);
+      if (!option) continue;
+      const q = legQuality(option, expiry, currentPrice);
+      const cost = option.askPrice;
+      const moveNeeded = (Math.abs(option.strike - currentPrice) + cost) / currentPrice * 100;
+      const tooRich = q.ivVsAtm != null && q.ivVsAtm > MAX_IV_PREMIUM * 100;
+      signals.push({
+        strategy: 'Gamma Explosion', style: 'buyer', action: 'BUY', option,
+        direction: call ? 'bullish' : 'bearish',
+        ...expiryFor(expiry),
+        costUSD: cost, maxLoss: cost,
+        moveNeeded: moveNeeded.toFixed(1) + '%',
+        quality: q,
+        reason: `买入 ${option.strike} ${type}，每份支付 ${cost} USDT，到期需${call ? '上涨' : '下跌'}约 ${moveNeeded.toFixed(1)}% 才能回本，最多亏掉权利金` +
+          (tooRich ? `（IV ${q.iv} 高于同到期平值 ${q.ivVsAtm}%，偏贵）` : ''),
+        riskReward: { moveNeeded: moveNeeded.toFixed(1) + '%' },
+        suggestedPositionPct: Math.min(0.02, confidence * 0.02),
+        priority: tooRich ? 'low' : (confidence > 0.8 ? 'high' : 'medium')
+      });
     }
-
-    if (direction === 'down' || direction === 'both') {
-      const targetStrike = currentPrice * (1 - otmPercent);
-      const targetPut = findNearestOption(puts, targetStrike);
-      if (targetPut && targetPut.askPrice && targetPut.askPrice > 0) {
-        const costUSD = targetPut.askPrice * currentPrice;
-        signals.push({
-          strategy: 'Gamma Explosion',
-          action: 'BUY',
-          option: targetPut,
-          direction: 'bearish',
-          expiryDate: expiry.expiryDate,
-          daysToExpiry: expiry.daysToExpiry,
-          reason: `${expiry.daysToExpiry}天后到期，买入${targetPut.strike}Put成本极低(约$${costUSD.toFixed(1)})，暴跌时高Gamma快速盈利`,
-          riskReward: estimateGammaRR(targetPut, currentPrice, expiry.daysToExpiry, 'put'),
-          suggestedPositionPct: Math.min(0.02, confidence * 0.02),
-          priority: confidence > 0.8 ? 'high' : 'medium'
-        });
-      }
-    }
+    if (signals.length) break;
   }
-
   return signals;
 }
 
 /**
- * 策略2: Covered Call 备兑看涨
- * 持仓标的时，卖出虚值call，赚权利金增强收益
- * AK策略群在上涨途中常用的止盈手法之一
- * 
+ * 买方单买比较：在同一方向上比较各档 Call/Put 的回本幅度与到目标价的收益成本比。
  * @param {Object} params
- * @param {number} params.currentPrice
- * @param {Array} params.chain
- * @param {number} params.targetPrice - 你认为短期不会突破的价格
- * @param {number} params.holdings - 持仓数量(BTC/ETH)
- * @returns {Array}
+ * @param {number} params.targetMove - 情景目标价相对当前价的涨跌幅(默认 +10%/-10%)
  */
+function buyerCandidates(params) {
+  const { currentPrice, chain, direction = 'up', targetMove = TARGET_MOVE, minDays = 7, maxDays = 45 } = params;
+  const isCall = direction === 'up';
+  const targetPrice = currentPrice * (1 + (isCall ? targetMove : -targetMove));
+  const rows = [];
+
+  for (const expiry of rankedExpiries(chain, minDays, maxDays)) {
+    // 优先 7~45 天窗口内的最近一期；窗口内没有挂牌时才用最近可用期限(expiryFallback 会标出来)
+    const legs = expiry.options.filter(o => o.type === (isCall ? 'call' : 'put') && o.askPrice > 0 &&
+      (isCall ? o.strike > currentPrice : o.strike < currentPrice));
+    for (const option of liquid(legs, 'buy')) {
+      const q = legQuality(option, expiry, currentPrice);
+      if (q.ivVsAtm != null && q.ivVsAtm > MAX_IV_PREMIUM * 100) continue; // 同到期比平值贵太多，不买
+      if (option.delta != null && Math.abs(option.delta) < 0.08) continue;  // 到期几乎回不来的深度虚值
+      const cost = option.askPrice;
+      const breakeven = isCall ? option.strike + cost : option.strike - cost;
+      const moveToBreakeven = (isCall ? breakeven / currentPrice - 1 : 1 - breakeven / currentPrice) * 100;
+      const payoff = isCall ? Math.max(targetPrice - option.strike, 0) : Math.max(option.strike - targetPrice, 0);
+      const roiAtTarget = payoff > 0 ? (payoff - cost) / cost : -1;
+      if (roiAtTarget <= 0) continue; // 到情景目标价还亏的档位，不给买方列出来
+      // 到目标价的收益/成本，扣掉价差惩罚后再排序
+      const rank = roiAtTarget * (1 - Math.min(q.spreadPct ?? 50, 50) / 100);
+      rows.push({ option, expiry, q, cost, breakeven, moveToBreakeven, targetPrice, payoff, roiAtTarget, rank });
+    }
+    if (rows.length) break;
+  }
+
+  rows.sort((a, b) => b.rank - a.rank);
+  return rows.slice(0, 3).map(r => ({
+    strategy: isCall ? '买方单买 Call' : '买方单买 Put',
+    style: 'buyer',
+    action: 'BUY',
+    option: r.option,
+    direction: isCall ? 'bullish' : 'bearish',
+    ...expiryFor(r.expiry),
+    costUSD: r.cost,
+    maxLoss: r.cost,
+    breakeven: +r.breakeven.toFixed(2),
+    moveToBreakeven: r.moveToBreakeven.toFixed(1) + '%',
+    targetPrice: +r.targetPrice.toFixed(2),
+    roiAtTarget: (r.roiAtTarget * 100).toFixed(0) + '%',
+    quality: r.q,
+    reason: `花 ${r.cost} USDT 买 1 份 ${r.option.strike} ${isCall ? 'Call' : 'Put'}，到期需${isCall ? '涨' : '跌'}约 ${r.moveToBreakeven.toFixed(1)}% 回本` +
+      `；若到期到目标价 ${r.targetPrice.toFixed(0)}，内在价值 ${r.payoff.toFixed(2)}，${r.roiAtTarget >= 0 ? '净赚' : '净亏'} ${(r.roiAtTarget * 100).toFixed(0)}%`,
+    suggestedPositionPct: 0.02,
+    priority: r.roiAtTarget >= 1 && (r.q.spreadPct == null || r.q.spreadPct <= 15) ? 'high'
+      : r.roiAtTarget > 0 ? 'medium' : 'low'
+  }));
+}
+
 function coveredCall(params) {
   const { currentPrice, chain, targetPrice, holdings = 1 } = params;
   const signals = [];
+  const target = targetPrice || currentPrice * 110 / 100;
 
-  // 选7-30天到期的期权（太远流动性差，太近收不到多少权利金）
-  const suitable = chain.filter(c => c.daysToExpiry >= 7 && c.daysToExpiry <= 30);
-  if (suitable.length === 0) return signals;
-
-  const target = targetPrice || currentPrice * 1.1;
-
-  for (const expiry of suitable.slice(0, 2)) {
-    const calls = expiry.options.filter(o => o.type === 'call' && o.strike >= target).sort((a, b) => a.strike - b.strike);
+  for (const expiry of rankedExpiries(chain, 7, 30)) {
+    const calls = liquid(expiry.options.filter(o => o.type === 'call' && o.bidPrice > 0 && o.strike >= target), 'sell')
+      .sort((a, b) => a.strike - b.strike);
     if (calls.length === 0) continue;
-
-    // 选择最接近目标价的虚值call
     const selectedCall = calls[0];
-    if (!selectedCall || !selectedCall.bidPrice || selectedCall.bidPrice <= 0) continue;
-    const premiumPct = selectedCall.bidPrice * 100; // Deribit价格以BTC计，0.001 = 0.1% of 1 BTC
+    const q = legQuality(selectedCall, expiry, currentPrice);
+    const premiumPct = selectedCall.bidPrice / currentPrice * 100;
     const annualizedReturn = (premiumPct / expiry.daysToExpiry) * 365;
 
     signals.push({
       strategy: 'Covered Call',
+      style: 'seller',
       action: 'SELL',
       option: selectedCall,
-      expiryDate: expiry.expiryDate,
-      daysToExpiry: expiry.daysToExpiry,
+      ...expiryFor(expiry),
       premium: selectedCall.bidPrice,
-      premiumUSD: selectedCall.bidPrice * currentPrice,
+      premiumUSD: selectedCall.bidPrice,
       premiumPct: premiumPct.toFixed(2) + '%',
       annualizedReturn: annualizedReturn.toFixed(1) + '%',
       maxProfitPoint: selectedCall.strike,
-      reason: `卖出${expiry.daysToExpiry}天${selectedCall.strike}Call，收权利金${premiumPct.toFixed(2)}%（年化${annualizedReturn.toFixed(0)}%），价格到${selectedCall.strike}以上才会被行权，锁定卖价`,
+      quality: q,
+      reason: `卖出${expiry.daysToExpiry}天${selectedCall.strike}Call，收权利金${premiumPct.toFixed(2)}%（年化${annualizedReturn.toFixed(0)}%），到期高于行权价时以 USDT 支付差额，持仓上行收益封顶`,
       quantity: holdings,
       priority: premiumPct > 2 ? 'high' : 'medium'
     });
+    break;
   }
-
   return signals;
 }
 
-/**
- * 策略3: Protective Put 保护性看跌
- * 持仓时买入put做保险，控制最大回撤
- * AK群在牛市中一直持有低价值put作为回撤保护
- * 
- * @param {Object} params
- * @param {number} params.currentPrice
- * @param {Array} params.chain
- * @param {number} params.maxLossPct - 愿意承受的最大跌幅
- * @param {number} params.holdings
- */
 function protectivePut(params) {
   const { currentPrice, chain, maxLossPct = 0.15, holdings = 1 } = params;
   const signals = [];
-
-  // 选15-60天到期（保护一段时间）
-  const suitable = chain.filter(c => c.daysToExpiry >= 15 && c.daysToExpiry <= 60);
-  if (suitable.length === 0) return signals;
-
   const targetStrike = currentPrice * (1 - maxLossPct);
 
-  for (const expiry of suitable.slice(0, 2)) {
-    const puts = expiry.options.filter(o => o.type === 'put' && o.strike <= currentPrice).sort((a, b) => b.strike - a.strike);
+  for (const expiry of rankedExpiries(chain, 15, 60)) {
+    const puts = liquid(expiry.options.filter(o => o.type === 'put' && o.askPrice > 0 && o.strike <= currentPrice), 'buy')
+      .sort((a, b) => b.strike - a.strike);
     const selectedPut = findNearestOption(puts, targetStrike);
-    if (!selectedPut || !selectedPut.askPrice || selectedPut.askPrice <= 0) continue;
-
-    const costPct = selectedPut.askPrice * 100; // Deribit以BTC计，0.01 = 1%
+    if (!selectedPut) continue;
+    const q = legQuality(selectedPut, expiry, currentPrice);
+    const costPct = selectedPut.askPrice / currentPrice * 100;
     const protectedPrice = selectedPut.strike;
-    const maxLoss = ((currentPrice - protectedPrice) / currentPrice * 100) + costPct;
+    const maxLoss = currentPrice - protectedPrice + selectedPut.askPrice;
+    const lossPct = maxLoss / currentPrice * 100;
 
     signals.push({
       strategy: 'Protective Put',
+      style: 'hedge',
       action: 'BUY',
       option: selectedPut,
-      expiryDate: expiry.expiryDate,
-      daysToExpiry: expiry.daysToExpiry,
+      ...expiryFor(expiry),
       costPct: costPct.toFixed(2) + '%',
-      costUSD: selectedPut.askPrice * currentPrice,
+      costUSD: selectedPut.askPrice,
       protectedBelow: protectedPrice,
-      maxLossPct: maxLoss.toFixed(2) + '%',
-      reason: `买入${expiry.daysToExpiry}天${selectedPut.strike}Put作为保护，成本${costPct.toFixed(2)}%，跌破${Math.round(protectedPrice)}后put收益对冲持仓亏损，最大亏损约${maxLoss.toFixed(1)}%`,
+      maxLoss,
+      maxLossPct: lossPct.toFixed(2) + '%',
+      quality: q,
+      reason: `买入${expiry.daysToExpiry}天${selectedPut.strike}Put作为保护，成本${costPct.toFixed(2)}%，跌破${protectedPrice}后put收益对冲持仓亏损，最大亏损约${lossPct.toFixed(1)}%`,
       quantity: holdings,
       priority: costPct < 3 ? 'high' : 'medium'
     });
+    break;
   }
-
   return signals;
 }
 
-/**
- * 策略4: Short Strangle 做空波动率
- * 判断横盘时同时卖出虚值call+put，双份权利金
- * AK文章: 高手从"不涨不跌"中赚钱的方法
- * 
- * @param {Object} params
- * @param {number} params.currentPrice
- * @param {Array} params.chain
- * @param {number} params.upperBound - 判断不会超过的价格
- * @param {number} params.lowerBound - 判断不会跌破的价格
- */
 function shortStrangle(params) {
   const { currentPrice, chain, upperBound, lowerBound } = params;
   const signals = [];
-
   if (!upperBound || !lowerBound) return signals;
 
-  // 选7-21天到期
-  const suitable = chain.filter(c => c.daysToExpiry >= 7 && c.daysToExpiry <= 21);
-  if (suitable.length === 0) return signals;
-
-  for (const expiry of suitable.slice(0, 2)) {
-    const calls = expiry.options.filter(o => o.type === 'call').sort((a, b) => a.strike - b.strike);
-    const puts = expiry.options.filter(o => o.type === 'put').sort((a, b) => b.strike - a.strike);
-
-    const shortCall = calls.find(o => o.strike >= upperBound);
-    const shortPut = puts.find(o => o.strike <= lowerBound);
-
+  for (const expiry of rankedExpiries(chain, 7, 21)) {
+    const calls = liquid(expiry.options.filter(o => o.type === 'call'), 'sell').sort((a, b) => a.strike - b.strike);
+    const puts = liquid(expiry.options.filter(o => o.type === 'put'), 'sell').sort((a, b) => b.strike - a.strike);
+    const shortCall = calls.find(o => o.bidPrice > 0 && o.strike >= upperBound);
+    const shortPut = puts.find(o => o.bidPrice > 0 && o.strike <= lowerBound);
     if (!shortCall || !shortPut) continue;
 
-    const callPremium = shortCall.bidPrice || 0;
-    const putPremium = shortPut.bidPrice || 0;
-    if (callPremium <= 0 || putPremium <= 0) continue;
-    const totalPremium = callPremium + putPremium;
-    const totalPremiumPct = totalPremium * 100;
-    const totalPremiumUSD = totalPremium * currentPrice;
+    const totalPremium = shortCall.bidPrice + shortPut.bidPrice;
+    const totalPremiumPct = totalPremium / currentPrice * 100;
 
     signals.push({
       strategy: 'Short Strangle',
+      style: 'seller',
       action: 'SELL',
       options: [
         { ...shortCall, side: 'short' },
         { ...shortPut, side: 'short' }
       ],
-      expiryDate: expiry.expiryDate,
-      daysToExpiry: expiry.daysToExpiry,
+      ...expiryFor(expiry),
       totalPremium,
       totalPremiumPct: totalPremiumPct.toFixed(2) + '%',
-      totalPremiumUSD,
+      totalPremiumUSD: totalPremium,
       profitRange: `${shortPut.strike} - ${shortCall.strike}`,
-      maxProfit: totalPremiumUSD,
-      reason: `判断${expiry.daysToExpiry}天内价格在${shortPut.strike}-${shortCall.strike}区间，卖出${shortCall.strike}Call+${shortPut.strike}Put，双收权利金${totalPremiumPct.toFixed(2)}%，区间内全赚。注意：突破区间亏损无上限，需有保证金风控`,
+      maxProfit: totalPremium,
+      quality: legQuality(shortCall, expiry, currentPrice),
+      reason: `判断${expiry.daysToExpiry}天内价格在${shortPut.strike}-${shortCall.strike}区间，卖出${shortCall.strike}Call+${shortPut.strike}Put，双收权利金${totalPremiumPct.toFixed(2)}%，区间内全赚。超过盈亏平衡点后开始亏损`,
       priority: totalPremiumPct > 3 ? 'high' : 'medium',
-      warning: '裸卖期权亏损无上限，需严格风控：short call准备等量BTC保证金，short put准备等量保证金或用期货对冲'
+      warning: '裸卖看涨期权的潜在亏损无上限，需关注 USDT 保证金和强平风险'
     });
+    break;
   }
-
   return signals;
 }
 
-/**
- * 策略5: Long Straddle 做多波动率
- * 重大事件(如ETF通过、减半等)前，同时买入平值call+put
- * 不管大涨大跌都赚钱，只亏时间价值
- * 
- * @param {Object} params
- * @param {number} params.currentPrice
- * @param {Array} params.chain
- * @param {string} params.catalyst - 事件名称
- */
 function longStraddle(params) {
   const { currentPrice, chain } = params;
   const signals = [];
 
-  // 选事件前到期的短期期权（3-14天）
-  const suitable = chain.filter(c => c.daysToExpiry >= 3 && c.daysToExpiry <= 14);
-  if (suitable.length === 0) return signals;
-
-  for (const expiry of suitable.slice(0, 1)) {
-    const atmCall = findATMOption(expiry.options.filter(o => o.type === 'call'), currentPrice);
-    const atmPut = findATMOption(expiry.options.filter(o => o.type === 'put'), currentPrice);
-
-    if (!atmCall || !atmPut) continue;
-    if (!atmCall.askPrice || !atmPut.askPrice || atmCall.askPrice <= 0 || atmPut.askPrice <= 0) continue;
-
+  for (const expiry of rankedExpiries(chain, 3, 14)) {
+    const puts = new Map(expiry.options.filter(o => o.type === 'put' && o.askPrice > 0).map(o => [o.strike, o]));
+    const pairCalls = expiry.options.filter(o => o.type === 'call' && o.askPrice > 0 && puts.has(o.strike));
+    // 同一行权价 call/put 都在卖，且两腿价差都能接受
+    const paired = pairCalls.filter(o => {
+      const s1 = relSpread(o), s2 = relSpread(puts.get(o.strike));
+      return s1 == null || s2 == null || (s1 <= MAX_SPREAD && s2 <= MAX_SPREAD);
+    });
+    const pool = paired.length ? paired : pairCalls;
+    const atmCall = pickByDelta(pool, 0.5, currentPrice);
+    if (!atmCall) continue;
+    const atmPut = puts.get(atmCall.strike);
+    const q = legQuality(atmCall, expiry, currentPrice);
     const totalCost = atmCall.askPrice + atmPut.askPrice;
-    const totalCostPct = totalCost * 100;
-    const totalCostUSD = totalCost * currentPrice;
-    const moveNeeded = totalCostPct; // 需要涨/跌超过这个百分比才盈利
+    const totalCostPct = totalCost / currentPrice * 100;
 
     signals.push({
       strategy: 'Long Straddle',
+      style: 'buyer',
       action: 'BUY',
       options: [
         { ...atmCall, side: 'long' },
         { ...atmPut, side: 'long' }
       ],
-      expiryDate: expiry.expiryDate,
-      daysToExpiry: expiry.daysToExpiry,
+      ...expiryFor(expiry),
       totalCost,
       totalCostPct: totalCostPct.toFixed(2) + '%',
-      totalCostUSD,
-      moveNeeded: moveNeeded.toFixed(1) + '%',
-      reason: `买入${expiry.daysToExpiry}天平值Call+Put，成本${totalCostPct.toFixed(2)}%，涨跌超过${moveNeeded.toFixed(1)}%即盈利，赌大波动。时间是敌人，越临近到期亏得越快`,
+      totalCostUSD: totalCost,
+      maxLoss: totalCost,
+      moveNeeded: totalCostPct.toFixed(1) + '%',
+      quality: q,
+      reason: `买入${expiry.daysToExpiry}天平值(${atmCall.strike})Call+Put，成本${totalCostPct.toFixed(2)}%，到期涨跌超过约 ${totalCostPct.toFixed(1)}% 开始盈利，最多亏掉 ${totalCost} USDT`,
       priority: totalCostPct < 10 ? 'high' : 'medium'
     });
+    break;
   }
-
   return signals;
 }
 
@@ -309,71 +339,58 @@ function findNearestOption(options, targetStrike) {
   }, null);
 }
 
-function findATMOption(options, currentPrice) {
-  return findNearestOption(options.filter(o => o.askPrice > 0), currentPrice);
-}
+const STYLE_RANK = { buyer: 0, hedge: 1, seller: 2 };
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
 
-function estimateGammaRR(option, currentPrice, daysToExpiry, type) {
-  // 粗略估算末日轮的盈亏比
-  // 假设有20%概率翻5倍，10%概率翻10倍，70%概率归零下注1单位
-  // 但更直观的方式：计算需要多大波动才能回本
-  const cost = option.askPrice * currentPrice;
-  if (cost <= 0) return { ratio: 'N/A', moveNeeded: 'N/A' };
-
-  const strike = option.strike;
-  let moveNeeded;
-  if (type === 'call') {
-    moveNeeded = ((strike + cost) / currentPrice - 1) * 100;
-  } else {
-    moveNeeded = (1 - (strike - cost) / currentPrice) * 100;
-  }
-  return {
-    ratio: '10-50x',
-    moveNeeded: moveNeeded.toFixed(1) + '%'
-  };
+function sortSignals(list) {
+  // 注意用 ?? 而不是 ||：high 的序号是 0，`|| 1` 会把它误降成 medium。
+  return list.sort((a, b) =>
+    (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) ||
+    (STYLE_RANK[a.style] ?? 1) - (STYLE_RANK[b.style] ?? 1));
 }
 
 /**
- * 综合策略扫描 - 一次性扫描所有策略信号
+ * 综合策略扫描
  * @param {Object} params
+ * @param {string} params.marketBias - 'buyer'(默认,买方视角) | 'bullish' | 'bearish' | 'neutral'
  */
 function scanAllSignals(params) {
   const { currentPrice, chain, marketBias, volatilityRegime } = params;
-  // marketBias: 'bullish' | 'bearish' | 'neutral' | 'high_volatility'
-  // volatilityRegime: 'high' | 'low' | 'normal' (IV水平)
-
   const allSignals = [];
 
-  // 根据市场状态选择策略
+  if (marketBias === 'buyer') {
+    // 买方视角：不预设方向，只给可买入的单腿与双买，不推卖方策略
+    allSignals.push(...buyerCandidates({ currentPrice, chain, direction: 'up' }));
+    allSignals.push(...buyerCandidates({ currentPrice, chain, direction: 'down' }));
+    allSignals.push(...longStraddle({ currentPrice, chain }));
+    return sortSignals(allSignals);
+  }
+
   if (marketBias === 'bullish') {
+    allSignals.push(...buyerCandidates({ currentPrice, chain, direction: 'up' }));
     allSignals.push(...gammaExplosion({ currentPrice, chain, direction: 'up', confidence: 0.7 }));
-    // 如果有持仓，covered call
     allSignals.push(...coveredCall({ currentPrice, chain, holdings: 1 }));
   }
 
   if (marketBias === 'bearish') {
+    allSignals.push(...buyerCandidates({ currentPrice, chain, direction: 'down' }));
     allSignals.push(...gammaExplosion({ currentPrice, chain, direction: 'down', confidence: 0.7 }));
   }
 
-  if (marketBias === 'neutral' || volatilityRegime === 'low') {
-    // 低波动横盘 - 做空波动率
+  if (marketBias === 'neutral') {
+    allSignals.push(...longStraddle({ currentPrice, chain }));
     const upper = currentPrice * 1.08;
     const lower = currentPrice * 0.92;
     allSignals.push(...shortStrangle({ currentPrice, chain, upperBound: upper, lowerBound: lower }));
   }
 
   if (volatilityRegime === 'high') {
-    // 高波动但不确定方向 - 保护性put
     allSignals.push(...protectivePut({ currentPrice, chain, maxLossPct: 0.15, holdings: 1 }));
   }
 
-  // 始终提供保护期权推荐
   allSignals.push(...protectivePut({ currentPrice, chain, maxLossPct: 0.2, holdings: 1 }));
 
-  return allSignals.sort((a, b) => {
-    const priority = { high: 0, medium: 1, low: 2 };
-    return (priority[a.priority] || 1) - (priority[b.priority] || 1);
-  });
+  return sortSignals(allSignals);
 }
 
 module.exports = {
@@ -382,5 +399,7 @@ module.exports = {
   protectivePut,
   shortStrangle,
   longStraddle,
-  scanAllSignals
+  buyerCandidates,
+  scanAllSignals,
+  legQuality
 };

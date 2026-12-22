@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.12.12 (2026-12-22)
+
+### 🎯 期权模块：数据源换 Binance + 买方视角修复
+
+- **数据源 Deribit → Binance 期权（USDT 线性，公开接口无密钥）**：删除 `src/options/deribit.js`，新增 `src/options/binanceOptions.js`
+  （`exchangeInfo` / `mark` / `ticker` / `index` 合并成链，标的 BTC/ETH/SOL/XRP/DOGE/BNB），价格单位全部改为 USDT。
+- **Binance 418/429 处理**：K 线走 `data-api.binance.vision` 等公开域名轮换 + 按域冷却退避（`Retry-After`，缺省 418→120s、429→60s）
+  + 行情缓存与快照降级（`stale:true`，不再 500）；新增 `GET /api/options/diag` 逐域探测。
+- **买方视角默认（策略信号）**：`GET /api/options/signals` 默认 `bias=buyer`，只给可买入的单腿比较（`买方单买 Call/Put`）
+  与 `Long Straddle`，不再首屏推卖方；`Long Straddle` 正式接入 `scanAllSignals`。信号带 `style` 标签（买方/对冲/卖方）。
+- **修排序 bug**：优先级排序改用 `??`（原 `priority[a] || 1` 把 high(0) 误降成 medium）。
+- **选腿用 IV / Greeks / 价差**：先过双边报价与相对价差上限（25%），有 Greeks 时按 |delta| 选腿（末日轮目标 δ≈0.20，双买平值 δ≈0.50），
+  同到期相对平值 IV 溢价 >25% 的腿不买；`Gamma Explosion` / `Covered Call` 的固定倍数与 52 周年化外推已改为实际计算。
+- **回测去前视 + 补齐**：波动率改为逐时点 30 日滚动已实现波动率（旧版把整段最后 30 根套全历史）；备兑不再开仓当天读 7 天后收盘；
+  末日轮记账补乘数量；新增 `Long Straddle` 与 `Short Strangle` 合成回测，全部含 5.05% 半价差成本。
+- **全链快照留存**：新增 `option_snapshot` 表（`currency+snapshot_date` 主键）与 `src/options/snapshotStore.js`，
+  每次拉信号时按自然日落一份当日全链（bid/ask/markIV/Greeks/OI），一天只写一次；新增 `GET /api/options/snapshots` 查询。
+- 【注意】仍需历史期权数据才能做的部分（IV 分位过滤、真实 IV 回测、事件双买）未做。
+
 ## v1.12.11 (2026-12-21)
 
 ### 🔒 线上评审 P0 七条：写接口鉴权 + SQL 参数化 + 整批事务 + 入参校验 + 认领原子化 + 旧引擎默认关 + 探针严格化

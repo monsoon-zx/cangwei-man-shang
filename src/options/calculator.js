@@ -8,15 +8,15 @@ const { priceOption, analyzePortfolio, portfolioPnL, timeToExpiry } = require('.
 
 /**
  * 计算单笔期权到期盈亏
- * 注意: 所有金额以USD计价
+ * 注意: 所有金额以USDT计价
  * @param {Object} leg
  * @param {string} leg.type - 'call' | 'put'
  * @param {string} leg.side - 'long' | 'short'
- * @param {number} leg.K - 行权价(USD)
- * @param {number} leg.premium - 开仓权利金(USD/合约)
+ * @param {number} leg.K - 行权价(USDT)
+ * @param {number} leg.premium - 开仓权利金(USDT/合约)
  * @param {number} leg.quantity - 合约数量
- * @param {number} expiryPrice - 到期标的价格(USD)
- * @returns {number} 盈亏(USD)
+ * @param {number} expiryPrice - 到期标的价格(USDT)
+ * @returns {number} 盈亏(USDT)
  */
 function calcLegPnL(leg, expiryPrice) {
   const intrinsic = leg.type === 'call'
@@ -76,7 +76,7 @@ function calcProfitCurve(legs, currentPrice, daysToExpiry, iv, r = 0, options = 
   }
 
   // 计算当前价格下的盈亏
-  const currentPnL = T <= 0 ? 0 : points.reduce((acc, p) => {
+  const currentPnL = points.reduce((acc, p) => {
     // 找最接近currentPrice的点
     return Math.abs(p.price - currentPrice) < Math.abs(acc.price - currentPrice) ? p : acc;
   }, { price: 0, pnl: 0 }).pnl;
@@ -98,8 +98,8 @@ function detectStrategy(legs) {
     const leg = legs[0];
     if (leg.type === 'call' && leg.side === 'long') return { name: 'Long Call', description: '看涨，有限亏损无限收益' };
     if (leg.type === 'call' && leg.side === 'short') return { name: 'Short Call', description: '看跌/中性，有限收益无限亏损' };
-    if (leg.type === 'put' && leg.side === 'long') return { name: 'Long Put', description: '看跌，有限亏损无限收益' };
-    if (leg.type === 'put' && leg.side === 'short') return { name: 'Short Put', description: '看涨/中性，有限收益无限亏损' };
+    if (leg.type === 'put' && leg.side === 'long') return { name: 'Long Put', description: '看跌，最大亏损为权利金，标的跌至零时收益最高' };
+    if (leg.type === 'put' && leg.side === 'short') return { name: 'Short Put', description: '看涨/中性，最多赚取权利金，标的跌至零时损失最大' };
   }
 
   if (legs.length === 2) {
@@ -113,7 +113,7 @@ function detectStrategy(legs) {
     }
     // Straddle
     if (l1.type !== l2.type && l1.K === l2.K && l1.side === l2.side) {
-      if (l1.side === 'long') return { name: 'Long Straddle', description: '做多波动率，大涨大跌都赚' };
+      if (l1.side === 'long') return { name: 'Long Straddle', description: '做多波动率，到期内在价值需超过两腿权利金' };
       return { name: 'Short Straddle', description: '做空波动率，横盘赚，突破大亏' };
     }
   }
@@ -134,13 +134,14 @@ function detectStrategy(legs) {
  */
 function summarizeStrategy(legs, result, currentPrice) {
   const strategy = detectStrategy(legs);
-  const maxProfitStr = typeof result.maxProfit === 'number' ? `$${result.maxProfit.toFixed(2)}` : result.maxProfit;
-  const maxLossStr = typeof result.maxLoss === 'number' ? `$${result.maxLoss.toFixed(2)}` : result.maxLoss;
+  const amount = value => value.toFixed(Math.abs(value) < 1 ? 8 : 2);
+  const maxProfitStr = typeof result.maxProfit === 'number' ? `${amount(result.maxProfit)} USDT` : result.maxProfit;
+  const maxLossStr = typeof result.maxLoss === 'number' ? `${amount(result.maxLoss)} USDT` : result.maxLoss;
   const beStr = result.breakevens.length > 0
-    ? result.breakevens.map(b => `$${b.toFixed(0)}`).join(', ')
+    ? result.breakevens.map(b => `${amount(b)} USDT`).join(', ')
     : 'None';
 
-  // 总成本（USD）
+  // 总成本（USDT）
   const totalCost = legs.reduce((sum, leg) => {
     const sign = leg.side === 'long' ? 1 : -1;
     return sum + sign * leg.premium * leg.quantity;
@@ -148,7 +149,7 @@ function summarizeStrategy(legs, result, currentPrice) {
 
   return {
     ...strategy,
-    totalCost: totalCost >= 0 ? `$${totalCost.toFixed(2)} (支出)` : `$${Math.abs(totalCost).toFixed(2)} (收入)`,
+    totalCost: totalCost === 0 ? '0 USDT' : `${amount(Math.abs(totalCost))} USDT (${totalCost > 0 ? '支出' : '收入'})`,
     maxProfit: maxProfitStr,
     maxLoss: maxLossStr,
     breakevens: beStr,

@@ -16,28 +16,39 @@ const { TabPane } = Tabs;
 const { Option } = Select;
 
 // ========== 工具函数 ==========
-function fmtUSD(v) {
-  if (v == null || isNaN(v)) return '-';
-  if (v >= 10000) return '$' + (v/1000).toFixed(2) + 'K';
-  return '$' + v.toFixed(2);
+function fmtUSDT(v) {
+  return v == null ? '-' : fmtPrice(v) + ' USDT';
 }
 function fmtPct(v) {
   if (v == null || isNaN(v)) return '-';
   return (v * 100).toFixed(2) + '%';
 }
 function fmtPrice(p) {
-  if (!p) return '-';
-  if (p >= 10000) return '$' + p.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  if (p >= 100) return '$' + p.toFixed(2);
-  return '$' + p.toFixed(2);
+  if (p == null) return '-';
+  return p.toLocaleString(undefined, { maximumFractionDigits: Math.abs(p) < 1 ? 8 : 2 });
 }
-function fmtBTC(v) {
-  if (!v) return '0';
-  return v.toFixed(2) + ' BTC';
+
+function MarketNotice({ data }) {
+  if (data?.error) return <Alert type="error" showIcon message={data.error} />;
+  if (!data?.stale) return null;
+  return <Alert type="warning" showIcon style={{marginBottom: 12}}
+    message={`行情更新失败，显示上次成功快照（${new Date(data.timestamp).toLocaleString()}）。请勿作为实时报价使用。`} />;
 }
 
 const priorityColor = { high: 'red', medium: 'orange', low: 'default' };
 const priorityLabel = { high: '高优先级', medium: '中优先级', low: '低优先级' };
+const styleLabel = { buyer: { text: '买方', color: 'green' }, hedge: { text: '对冲', color: 'blue' }, seller: { text: '卖方', color: 'volcano' } };
+
+// 期权腿质量：Δ / IV 相对同到期平值溢价 / 相对价差 / 成交量
+function fmtQuality(q) {
+  if (!q) return null;
+  const parts = [];
+  if (q.delta != null) parts.push(`Δ ${Number(q.delta).toFixed(2)}`);
+  if (q.iv != null) parts.push(`IV ${(q.iv * 100).toFixed(0)}%${q.ivVsAtm != null ? `(平值${q.ivVsAtm >= 0 ? '+' : ''}${q.ivVsAtm}%)` : ''}`);
+  if (q.spreadPct != null) parts.push(`价差 ${q.spreadPct}%`);
+  if (q.volume != null) parts.push(`量 ${q.volume}`);
+  return parts.length ? parts.join(' · ') : null;
+}
 
 // ========== 盈亏曲线SVG ==========
 function PnLChart({ curve, breakevens, currentPrice, width = 600, height = 300 }) {
@@ -81,7 +92,7 @@ function PnLChart({ curve, breakevens, currentPrice, width = 600, height = 300 }
   // Y axis labels
   const yLabels = [minPNL, 0, maxPNL].map((v, i) => (
     <text key={i} x={padding.left - 8} y={yScale(v)} textAnchor="end" dominantBaseline="middle" fontSize="11" fill="#8c8c8c">
-      {typeof v === 'number' ? (v >= 1000 ? (v/1000).toFixed(2)+'K' : v.toFixed(2)) : v}
+      {typeof v === 'number' ? (v >= 1000 ? (v/1000).toFixed(2)+'K' : fmtPrice(v)) : v}
     </text>
   ));
 
@@ -92,7 +103,7 @@ function PnLChart({ curve, breakevens, currentPrice, width = 600, height = 300 }
     const p = minP + (maxP - minP) * i / xCount;
     xLabels.push(
       <text key={i} x={xScale(p)} y={padding.top + h + 20} textAnchor="middle" fontSize="11" fill="#8c8c8c">
-        {p >= 10000 ? '$' + (p/1000).toFixed(2) + 'K' : '$' + p.toFixed(2)}
+        {p >= 10000 ? (p/1000).toFixed(2) + 'K' : fmtPrice(p)}
       </text>
     );
   }
@@ -115,8 +126,8 @@ function PnLChart({ curve, breakevens, currentPrice, width = 600, height = 300 }
       {xLabels}
       {/* Labels */}
       <text x={padding.left - 45} y={padding.top + h/2} textAnchor="middle" fontSize="11" fill="#8c8c8c"
-        transform={`rotate(-90, ${padding.left - 45}, ${padding.top + h/2})`}>盈亏 ($)</text>
-      <text x={padding.left + w/2} y={height - 5} textAnchor="middle" fontSize="11" fill="#8c8c8c">标的价格</text>
+        transform={`rotate(-90, ${padding.left - 45}, ${padding.top + h/2})`}>盈亏 (USDT)</text>
+      <text x={padding.left + w/2} y={height - 5} textAnchor="middle" fontSize="11" fill="#8c8c8c">标的价格 (USDT)</text>
     </svg>
   );
 }
@@ -125,7 +136,7 @@ function PnLChart({ curve, breakevens, currentPrice, width = 600, height = 300 }
 function SignalsPanel({ currency }) {
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState(null);
-  const [bias, setBias] = useState('neutral');
+  const [bias, setBias] = useState('buyer');
 
   const load = async () => {
     setLoading(true);
@@ -133,7 +144,7 @@ function SignalsPanel({ currency }) {
       const resp = await fetch(`/api/options/signals?currency=${currency}&bias=${bias}`);
       const d = await resp.json();
       setData(d);
-    } catch(e) { console.error(e); }
+    } catch(e) { setData({ error: e.message }); }
     setLoading(false);
   };
 
@@ -141,11 +152,14 @@ function SignalsPanel({ currency }) {
 
   const columns = [
     {
-      title: '策略', dataIndex: 'strategy', key: 'strategy', width: 160,
+      title: '策略', dataIndex: 'strategy', key: 'strategy', width: 170,
       render: (s, r) => (
         <Space direction="vertical" size={2}>
           <Text strong>{s}</Text>
-          <Tag color={priorityColor[r.priority]}>{priorityLabel[r.priority]}</Tag>
+          <Space size={4}>
+            <Tag color={priorityColor[r.priority]}>{priorityLabel[r.priority]}</Tag>
+            {r.style && <Tag color={styleLabel[r.style]?.color}>{styleLabel[r.style]?.text || r.style}</Tag>}
+          </Space>
         </Space>
       )
     },
@@ -176,16 +190,18 @@ function SignalsPanel({ currency }) {
         return '-';
       }
     },
-    { title: '到期', dataIndex: 'expiryDate', key: 'expiry', width: 90, render: d => d ? d.slice(0,10) : '-' },
+    { title: '到期', dataIndex: 'expiryDate', key: 'expiry', width: 90, render: (d, r) => <>{d?.slice(0,10)}{r.expiryFallback && <Tag color="orange">窗口外最近一期</Tag>}</> },
     { title: '剩余天数', dataIndex: 'daysToExpiry', key: 'dte', width: 80 },
     {
       title: '关键信息', key: 'reason', render: (_, r) => (
         <Space direction="vertical" size={2} style={{width:'100%'}}>
           <Text>{r.reason}</Text>
-          {r.premiumPct && <Text type="secondary">权利金: {r.premiumPct} {r.annualizedReturn ? `(年化${r.annualizedReturn})` : ''}</Text>}
-          {r.costPct && <Text type="secondary">成本: {r.costPct}</Text>}
+          {r.premiumPct && <Text type="secondary">权利金: {fmtUSDT(r.premium)} · {r.premiumPct} {r.annualizedReturn ? `(年化${r.annualizedReturn})` : ''}</Text>}
+          {r.costPct && <Text type="secondary">成本: {fmtUSDT(r.costUSD)} · {r.costPct}</Text>}
           {r.moveNeeded && <Text type="secondary">需波动: {r.moveNeeded}</Text>}
-          {r.totalPremiumPct && <Text type="secondary">总权利金: {r.totalPremiumPct}</Text>}
+          {r.totalPremiumPct && <Text type="secondary">总权利金: {fmtUSDT(r.totalPremium)} · {r.totalPremiumPct}</Text>}
+          {r.moveToBreakeven && <Text type="secondary">回本需波动: {r.moveToBreakeven} · 到目标价 <Text strong>{fmtPrice(r.targetPrice)}</Text> 收益 {r.roiAtTarget}</Text>}
+          {r.quality && <Text type="secondary" style={{fontSize:12}}>{fmtQuality(r.quality)}</Text>}
           {r.warning && <Tag icon={<WarningOutlined/>} color="warning">{r.warning}</Tag>}
         </Space>
       )
@@ -194,15 +210,17 @@ function SignalsPanel({ currency }) {
 
   return (
     <div>
+      <MarketNotice data={data} />
       <Space style={{marginBottom: 16}}>
-        <Select value={bias} onChange={setBias} style={{width: 140}}>
-          <Option value="neutral">中性观望</Option>
+        <Select value={bias} onChange={setBias} style={{width: 150}}>
+          <Option value="buyer">买方视角（默认）</Option>
           <Option value="bullish">偏多看涨</Option>
           <Option value="bearish">偏空看跌</Option>
+          <Option value="neutral">中性观望</Option>
         </Select>
         <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>刷新</Button>
         {data?.currentPrice && (
-          <Text type="secondary">{currency} 指数价: <Text strong style={{color:'#cf1322'}}>{fmtPrice(data.currentPrice)}</Text></Text>
+          <Text type="secondary">{currency} 指数价: <Text strong style={{color:'#cf1322'}}>{fmtUSDT(data.currentPrice)}</Text></Text>
         )}
       </Space>
 
@@ -228,7 +246,7 @@ function OptionChain({ currency }) {
       const d = await resp.json();
       setChain(d);
       if (d.chains?.length > 0) setSelectedExpiry(d.chains[0].expiryTimestamp);
-    } catch(e) { console.error(e); }
+    } catch(e) { setChain({ error: e.message }); }
     setLoading(false);
   };
 
@@ -240,46 +258,30 @@ function OptionChain({ currency }) {
   // Build chain table: strike | call bid | call ask | call IV | call delta | put delta | put IV | put ask | put bid
   const rows = useMemo(() => {
     if (!currentExpiry) return [];
-    const calls = currentExpiry.options.filter(o => o.type === 'call').sort((a,b) => a.strike - b.strike);
-    const puts = currentExpiry.options.filter(o => o.type === 'put').sort((a,b) => a.strike - b.strike);
-    const putByStrike = {};
-    puts.forEach(p => putByStrike[p.strike] = p);
-
-    // Filter strikes near ATM (±20%)
-    return calls
-      .filter(c => c.strike >= indexPrice * 0.7 && c.strike <= indexPrice * 1.3)
-      .map(c => ({
-        key: c.strike,
-        strike: c.strike,
-        isATM: Math.abs(c.strike - indexPrice) / indexPrice < 0.02,
-        callBid: c.bidPrice,
-        callAsk: c.askPrice,
-        callIV: c.markIv,
-        callDelta: c.delta,
-        callGamma: c.gamma,
-        callTheta: c.theta,
-        callVega: c.vega,
-        putBid: putByStrike[c.strike]?.bidPrice,
-        putAsk: putByStrike[c.strike]?.askPrice,
-        putIV: putByStrike[c.strike]?.markIv,
-        putDelta: putByStrike[c.strike]?.delta,
-        putGamma: putByStrike[c.strike]?.gamma,
-      }));
+    const strikes = new Map();
+    for (const o of currentExpiry.options) {
+      if (!strikes.has(o.strike)) {
+        strikes.set(o.strike, {
+          key: o.strike, strike: o.strike,
+          isATM: Math.abs(o.strike - indexPrice) / indexPrice < 0.02
+        });
+      }
+      const row = strikes.get(o.strike);
+      row[o.type + 'Bid'] = o.bidPrice;
+      row[o.type + 'Ask'] = o.askPrice;
+      row[o.type + 'IV'] = o.markIV;
+      row[o.type + 'Delta'] = o.delta;
+    }
+    return [...strikes.values()];
   }, [currentExpiry, indexPrice]);
 
-  const optFmt = (v, price) => {
-    if (v == null || v <= 0) return <Text type="secondary" style={{fontSize:11}}>-</Text>;
-    const usd = v * price;
-    return <span>${usd.toFixed(2)} <Text type="secondary" style={{fontSize:10}}>({v.toFixed(2)})</Text></span>;
-  };
-
-  const ivFmt = v => v ? ((v || 0) * 100).toFixed(2) + '%' : '-';
+  const optFmt = v => v > 0 ? fmtPrice(v) : '-';
   const deltaFmt = v => v != null ? v.toFixed(2) : '-';
 
   const columns = [
-    { title: 'Call Bid', dataIndex: 'callBid', width: 120, render: v => optFmt(v, indexPrice), align: 'right' },
-    { title: 'Call Ask', dataIndex: 'callAsk', width: 120, render: v => optFmt(v, indexPrice), align: 'right' },
-    { title: 'IV', dataIndex: 'callIV', width: 60, render: ivFmt, align: 'center' },
+    { title: 'Call Bid', dataIndex: 'callBid', width: 120, render: optFmt, align: 'right' },
+    { title: 'Call Ask', dataIndex: 'callAsk', width: 120, render: optFmt, align: 'right' },
+    { title: 'IV', dataIndex: 'callIV', width: 60, render: fmtPct, align: 'center' },
     { title: 'Δ', dataIndex: 'callDelta', width: 50, render: deltaFmt, align: 'center' },
     {
       title: '行权价', dataIndex: 'strike', width: 90, align: 'center', fixed: 'center',
@@ -292,13 +294,14 @@ function OptionChain({ currency }) {
       )
     },
     { title: 'Δ', dataIndex: 'putDelta', width: 50, render: v => v != null ? v.toFixed(2) : '-', align: 'center' },
-    { title: 'IV', dataIndex: 'putIV', width: 60, render: ivFmt, align: 'center' },
-    { title: 'Put Ask', dataIndex: 'putAsk', width: 120, render: v => optFmt(v, indexPrice), align: 'right' },
-    { title: 'Put Bid', dataIndex: 'putBid', width: 120, render: v => optFmt(v, indexPrice), align: 'right' },
+    { title: 'IV', dataIndex: 'putIV', width: 60, render: fmtPct, align: 'center' },
+    { title: 'Put Ask', dataIndex: 'putAsk', width: 120, render: optFmt, align: 'right' },
+    { title: 'Put Bid', dataIndex: 'putBid', width: 120, render: optFmt, align: 'right' },
   ];
 
   return (
     <div>
+      <MarketNotice data={chain} />
       <Space style={{marginBottom: 16}} wrap>
         <Select value={selectedExpiry} onChange={setSelectedExpiry} style={{width: 220}} loading={loading}>
           {chain?.chains?.map(c => (
@@ -309,7 +312,7 @@ function OptionChain({ currency }) {
         </Select>
         <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>刷新</Button>
         {indexPrice > 0 && (
-          <Tag color="blue">{currency} 指数: {fmtPrice(indexPrice)}</Tag>
+          <Tag color="blue">{currency} 指数: {fmtUSDT(indexPrice)}</Tag>
         )}
       </Space>
 
@@ -329,17 +332,19 @@ function OptionChain({ currency }) {
 
 // ========== 盈亏计算器 ==========
 function CalculatorPanel({ currency }) {
-  const [price, setPrice] = useState(null);
+  const [index, setIndex] = useState(null);
+  const price = index?.price;
+  const defaultStrike = price ? Number((price * 1.1).toPrecision(5)) : 0;
   const [form] = Form.useForm();
   const [result, setResult] = useState(null);
 
   useEffect(() => {
-    fetch(`/api/options/price?currency=${currency}`).then(r=>r.json()).then(d => setPrice(d.price));
+    fetch(`/api/options/price?currency=${currency}`).then(r=>r.json()).then(setIndex).catch(e => setIndex({ error: e.message }));
   }, [currency]);
 
   useEffect(() => {
     if (price) {
-      form.setFieldsValue({ currentPrice: price, strike: Math.round(price * 1.1), daysToExpiry: 7, iv: 0.7 });
+      form.setFieldsValue({ currentPrice: price, daysToExpiry: 7, iv: 0.7 });
     }
   }, [price]);
 
@@ -348,7 +353,7 @@ function CalculatorPanel({ currency }) {
   ]);
 
   const addLeg = () => {
-    setLegs([...legs, { id: Date.now(), type: 'call', side: 'long', K: price ? Math.round(price * 1.1) : 0, premium: 0, quantity: 1 }]);
+    setLegs([...legs, { id: Date.now(), type: 'call', side: 'long', K: defaultStrike, premium: 0, quantity: 1 }]);
   };
   const removeLeg = id => setLegs(legs.filter(l => l.id !== id));
   const updateLeg = (id, field, value) => {
@@ -358,9 +363,9 @@ function CalculatorPanel({ currency }) {
   const calculate = () => {
     const cp = form.getFieldValue('currentPrice') || price;
     const iv = form.getFieldValue('iv') || 0.7;
-    const dte = form.getFieldValue('daysToExpiry') || 7;
+    const dte = form.getFieldValue('daysToExpiry') ?? 7;
 
-    // premium已由用户填入USD值，不传默认用BS估算
+    // premium已由用户填入USDT值，不传默认用BS估算
     const normalizedLegs = legs.map(l => ({
       type: l.type, side: l.side, K: l.K,
       premium: l.premium > 0 ? l.premium : 0,
@@ -379,18 +384,19 @@ function CalculatorPanel({ currency }) {
 
   useEffect(() => {
     if (price && legs[0].K === 0) {
-      updateLeg(legs[0].id, 'K', Math.round(price * 1.1));
+      updateLeg(legs[0].id, 'K', defaultStrike);
     }
   }, [price]);
 
   return (
     <div>
+      <MarketNotice data={index} />
       <Row gutter={16}>
         <Col xs={24} lg={10}>
           <Card title="期权组合构建" size="small">
             <Form form={form} layout="vertical" size="small">
               <Form.Item label={`${currency} 当前价格`} name="currentPrice">
-                <InputNumber style={{width:'100%'}} prefix="$" />
+                <InputNumber style={{width:'100%'}} prefix="USDT" />
               </Form.Item>
               <Row gutter={8}>
                 <Col span={12}>
@@ -407,6 +413,7 @@ function CalculatorPanel({ currency }) {
             </Form>
 
             <Divider style={{margin: '8px 0'}}>期权腿</Divider>
+            <Text type="secondary">依次填写行权价、每份权利金和数量。权利金为 0 时按 BS 理论价估算，未计买卖价差。</Text>
 
             {legs.map((leg, idx) => (
               <div key={leg.id} style={{padding:8, marginBottom:8, background:'#fafafa', borderRadius:6}}>
@@ -421,11 +428,11 @@ function CalculatorPanel({ currency }) {
                     <Option value="short">卖出</Option>
                   </Select>
                   <InputNumber placeholder="行权价" value={leg.K} onChange={v => updateLeg(leg.id, 'K', v)}
-                    style={{width:100}} prefix="$" size="small" />
+                    style={{width:135}} prefix="USDT" size="small" />
                   <InputNumber placeholder="权利金" value={leg.premium} onChange={v => updateLeg(leg.id, 'premium', v)}
-                    style={{width:100}} prefix="$" size="small" />
+                    style={{width:135}} prefix="USDT" size="small" />
                   <InputNumber placeholder="数量" value={leg.quantity} onChange={v => updateLeg(leg.id, 'quantity', v)}
-                    style={{width:60}} min={0.1} size="small" />
+                    style={{width:60}} min={0.001} step={0.001} size="small" />
                   {legs.length > 1 && (
                     <Button size="small" danger type="link" onClick={() => removeLeg(leg.id)}>删除</Button>
                   )}
@@ -444,11 +451,12 @@ function CalculatorPanel({ currency }) {
             <Card title="策略分析" size="small" style={{marginTop: 12}}>
               <Statistic title="策略类型" value={result.summary.name} style={{marginBottom:12}} />
               <Row gutter={16}>
-                <Col span={12}><Statistic title="最大盈利" value={result.summary.maxProfit} /></Col>
-                <Col span={12}><Statistic title="最大亏损" value={result.summary.maxLoss}
+                <Col span={12}><Statistic title="图示区间最大盈利" value={result.summary.maxProfit} /></Col>
+                <Col span={12}><Statistic title="图示区间最大亏损" value={result.summary.maxLoss}
                   valueStyle={{color: typeof result.summary.maxLoss === 'number' && result.summary.maxLoss < 0 ? '#cf1322' : undefined}}/></Col>
               </Row>
               <div style={{marginTop: 12}}>
+                <Paragraph>净权利金 {result.summary.totalCost}</Paragraph>
                 <Text type="secondary">盈亏平衡点: </Text>
                 <Text strong>{result.summary.breakevens}</Text>
               </div>
@@ -489,14 +497,18 @@ function BacktestPanel({ currency }) {
       const resp = await fetch(`/api/options/backtest?currency=${currency}&days=${days}`);
       const d = await resp.json();
       setResult(d);
-    } catch(e) { console.error(e); }
+    } catch(e) { setResult({ error: e.message }); }
     setLoading(false);
   };
 
   useEffect(() => { run(); }, [currency]);
 
   const columns = [
-    { title: '策略', dataIndex: 'strategy', key: 'strategy' },
+    {
+      title: '策略', dataIndex: 'strategy', key: 'strategy',
+      render: (v, r) => <Space size={6}><Text strong>{v}</Text>
+        {r.style && styleLabel[r.style] && <Tag color={styleLabel[r.style].color}>{styleLabel[r.style].text}</Tag>}</Space>
+    },
     {
       title: '收益率', dataIndex: 'returns', key: 'returns', width: 120,
       render: (v, r) => {
@@ -511,6 +523,7 @@ function BacktestPanel({ currency }) {
 
   return (
     <div>
+      <MarketNotice data={result} />
       <Space style={{marginBottom: 16}}>
         <Select value={days} onChange={setDays} style={{width:140}}>
           <Option value={90}>最近3个月</Option>
@@ -536,8 +549,8 @@ function BacktestPanel({ currency }) {
             <Alert
               style={{marginTop: 16}}
               type="warning"
-              message="回测结果仅为理论模拟"
-              description="历史回测不代表未来收益。期权定价使用Black-Scholes模型，实际交易中存在滑点、流动性、IV变化等因素，真实收益可能有显著差异。Gamma Explosion策略回测为简化版本，实际操作需要结合信号判断。"
+              message="合成回测 · 标的 K 线 + Black-Scholes（BS）"
+              description="缺少连续历史期权报价。波动率用每个时点之前 30 根的已实现波动率逐日滚动（不含未来数据）。到期按内在价值结算，买入付中间价+5.05%、卖出收中间价−5.05%（按历史样本 10.1% 相对价差中位数假设）。双买每 7 天按平值买 call+put、每笔用 2% 权益；双卖每 7 天卖 8% 虚值 call+put、规模按 20% 逆向波动耗尽 2% 权益定；末日轮在振幅 > 1.5 倍 ATR 时买 3 天期虚值期权。未计手续费与流动性限制，模拟收益不代表实际成交或未来表现。"
               showIcon
             />
           </Card>
@@ -558,27 +571,28 @@ export default function Options() {
         <Space align="center" size={isMobile ? 6 : 12} wrap>
           <Title level={isMobile ? 5 : 4} style={{margin:0}}>🎯 期权策略</Title>
           <Tag color="orange" icon={<ThunderboltOutlined/>}>AK策略体系</Tag>
-          <Tag color="blue">Deribit</Tag>
+          <Tag color="blue">Binance 期权</Tag>
         </Space>
         <Space>
           <Text type="secondary">标的:</Text>
-          <Radio.Group value={currency} onChange={e => setCurrency(e.target.value)} optionType="button" buttonStyle="solid" size="small">
-            <Radio.Button value="BTC">BTC</Radio.Button>
-            <Radio.Button value="ETH">ETH</Radio.Button>
+          <Radio.Group style={{display: 'flex', flexWrap: 'wrap'}} value={currency} onChange={e => setCurrency(e.target.value)} optionType="button" buttonStyle="solid" size="small">
+            {['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB'].map(c => (
+              <Radio.Button key={c} value={c}>{c}</Radio.Button>
+            ))}
           </Radio.Group>
         </Space>
       </div>
 
       <Alert
         type="info"
-        message="AK期权策略体系说明"
-        description={isMobile ? "基于AlbertTheKing期权交易教学，包含Gamma Explosion、Covered Call、Protective Put、Short Strangle等策略，基于Deribit实时数据。" : "基于AlbertTheKing期权交易教学，包含Gamma Explosion(末日轮)、Covered Call(备兑看涨)、Protective Put(保护性看跌)、Short Strangle(做空波动率)等策略。所有策略计算基于Deribit实时期权链数据。"}
+        message="Binance 欧式期权 · USDT 线性结算"
+        description="行权价、权利金和盈亏均以 USDT 表示。信号按卖一价买入、买一价卖出。历史快照相对价差中位数约 10.1%，买方需覆盖较高成本。到期日有限，优先选策略窗口内最近一期，缺档时使用最近可用期限，请核对实际日期。"
         showIcon
         style={{marginBottom: 16}}
       />
 
       <Card styles={{body: isMobile ? {padding: '12px 8px'} : undefined}}>
-        <Tabs activeKey={activeTab} onChange={setActiveTab}
+        <Tabs key={currency} activeKey={activeTab} onChange={setActiveTab}
           tabBarStyle={isMobile ? {marginBottom: 8} : undefined}
           items={[
             { key: 'signals', label: <span><ThunderboltOutlined/>{isMobile ? '信号' : '策略信号'}</span>, children: <SignalsPanel currency={currency} /> },
