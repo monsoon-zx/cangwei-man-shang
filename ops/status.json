@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-22T19:43:18+08:00",
- "generated_at_text": "2026-12-22 19:43",
+ "generated_at": "2026-12-22T20:03:27+08:00",
+ "generated_at_text": "2026-12-22 20:03",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -11,27 +11,42 @@
    "desc": "收盘后打分 → 上传线上 → K线直传 → 重点赛道日报",
    "installed": true,
    "schedule": "工作日 20:00",
-   "next_run": "2026-12-22 20:00",
-   "next_in_min": 16,
-   "state": "pending",
-   "note": "未到计划时间",
-   "last_run": null,
+   "next_run": "2026-12-23 20:00",
+   "next_in_min": 1436,
+   "state": "running",
+   "note": "运行中或中断",
+   "last_run": {
+    "state": "running",
+    "note": "运行中或中断",
+    "start": "2026-12-22 20:00:00",
+    "end": null,
+    "duration_s": null,
+    "runs_today": 1,
+    "log_tail": [
+     "评级分布: {'Buy': 18, 'Watch': 90, 'Hold': 402, 'Sell': 90}",
+     "  批次 1: 写入 50",
+     "  批次 2: 写入 50",
+     "  批次 3: 写入 50",
+     "  批次 4: 写入 50",
+     "  批次 5: 写入 50"
+    ]
+   },
    "outputs": [
     {
      "label": "今日打分快照",
-     "value": "未生成",
-     "as_of": null,
-     "ok": false
+     "value": "600 只",
+     "as_of": "2026-12-22",
+     "ok": true
     },
     {
      "label": "线上评分上传",
-     "value": "—",
+     "value": "已跳过",
      "as_of": null,
      "ok": false
     },
     {
      "label": "线上K线直传",
-     "value": "—",
+     "value": "已跳过",
      "as_of": null,
      "ok": false
     },
@@ -50,7 +65,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-22 20:45",
-   "next_in_min": 61,
+   "next_in_min": 41,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -82,9 +97,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-22 20:05",
-   "next_in_min": 21,
+   "next_in_min": 1,
    "state": "ok",
-   "note": "上次推进 2026-12-22 16:05:10（3.6 小时前）",
+   "note": "上次推进 2026-12-22 16:05:10（4.0 小时前）",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
@@ -123,7 +138,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-22 22:00",
-   "next_in_min": 136,
+   "next_in_min": 116,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
