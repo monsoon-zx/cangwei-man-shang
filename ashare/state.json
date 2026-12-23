@@ -1,62 +1,8 @@
 {
   "version": "1.0",
   "initial_capital": 1000000.0,
-  "cash": 116824.55000000002,
+  "cash": 653495.6699999999,
   "positions": {
-    "002194": {
-      "name": "武汉凡谷",
-      "track": "光模块",
-      "shares": 10600,
-      "entry_price": 8.7,
-      "entry_date": "2026-12-11",
-      "halt_below": null,
-      "last_price": 8.63
-    },
-    "002396": {
-      "name": "星网锐捷",
-      "track": "光模块",
-      "shares": 2900,
-      "entry_price": 24.66,
-      "entry_date": "2026-12-11",
-      "halt_below": null,
-      "last_price": 24.77
-    },
-    "002635": {
-      "name": "安洁科技",
-      "track": "消费电子",
-      "shares": 7900,
-      "entry_price": 12.4,
-      "entry_date": "2026-12-11",
-      "halt_below": null,
-      "last_price": 13.34
-    },
-    "002841": {
-      "name": "视源股份",
-      "track": "消费电子",
-      "shares": 2900,
-      "entry_price": 40.84,
-      "entry_date": "2026-12-11",
-      "halt_below": null,
-      "last_price": 44.26
-    },
-    "301308": {
-      "name": "江波龙",
-      "track": "半导体/芯片",
-      "shares": 300,
-      "entry_price": 198.38,
-      "entry_date": "2026-12-11",
-      "halt_below": null,
-      "last_price": 184.03
-    },
-    "000063": {
-      "name": "中兴通讯",
-      "track": "光模块",
-      "shares": 4400,
-      "entry_price": 27.05,
-      "entry_date": "2026-12-16",
-      "halt_below": null,
-      "last_price": 27.96
-    },
     "000049": {
       "name": "德赛电池",
       "track": "电池",
@@ -64,7 +10,7 @@
       "entry_price": 19.55,
       "entry_date": "2026-12-22",
       "halt_below": null,
-      "last_price": 19.52
+      "last_price": 19.28
     },
     "002812": {
       "name": "恩捷股份",
@@ -73,28 +19,28 @@
       "entry_price": 41.87,
       "entry_date": "2026-12-22",
       "halt_below": null,
-      "last_price": 42.24
+      "last_price": 41.81
     },
     "300438": {
       "name": "鹏辉能源",
       "track": "电池",
-      "shares": 2500,
-      "entry_price": 34.08,
+      "shares": 3600,
+      "entry_price": 33.87833333333333,
       "entry_date": "2026-12-22",
       "halt_below": null,
-      "last_price": 33.25
+      "last_price": 32.52
     }
   },
-  "last_signal_date": "2026-12-21",
-  "last_exec_date": "2026-12-22",
+  "last_signal_date": "2026-12-22",
+  "last_exec_date": "2026-12-23",
   "pending": {
-    "signal_date": "2026-12-22",
+    "signal_date": "2026-12-23",
     "items": [
       {
         "code": "000049",
         "name": "德赛电池",
         "track": "电池",
-        "score": 83.73,
+        "score": 81.54,
         "rating": "Buy",
         "weight_pct": 12.0
       },
@@ -102,7 +48,7 @@
         "code": "002812",
         "name": "恩捷股份",
         "track": "电池",
-        "score": 75.36,
+        "score": 74.87,
         "rating": "Watch",
         "weight_pct": 12.0
       },
@@ -110,7 +56,7 @@
         "code": "300438",
         "name": "鹏辉能源",
         "track": "电池",
-        "score": 69.61,
+        "score": 70.92,
         "rating": "Watch",
         "weight_pct": 12.0
       }
@@ -206,6 +152,16 @@
       "turnover_pct": 23.54,
       "cost": 463.99,
       "ret_pct": 1.648
+    },
+    {
+      "date": "2026-12-23",
+      "equity": 1009099.67,
+      "cash": 653495.67,
+      "position_value": 355604.0,
+      "n_positions": 3,
+      "turnover_pct": 30.16,
+      "cost": 775.88,
+      "ret_pct": 0.91
     }
   ],
   "benchmarks": [
@@ -304,6 +260,18 @@
       "cum_bm_full": 99.2679,
       "cum_bm_track": 99.3459,
       "cum_bm_sel_ew": 101.5312
+    },
+    {
+      "date": "2026-12-23",
+      "bm_full_pct": -2.347,
+      "bm_track_pct": -3.064,
+      "bm_sel_ew_pct": -1.9,
+      "n_full": 600,
+      "n_track": 375,
+      "n_sel": 9,
+      "cum_bm_full": 96.9377,
+      "cum_bm_track": 96.3023,
+      "cum_bm_sel_ew": 99.6024
     }
   ],
   "trades": [
@@ -462,21 +430,99 @@
       "amount": 85200.0,
       "cost": 68.16,
       "reason": "桶Top1 Watch 评分72.9"
+    },
+    {
+      "date": "2026-12-23",
+      "code": "000063",
+      "name": "中兴通讯",
+      "track": "光模块",
+      "side": "sell",
+      "shares": 4400,
+      "price": 27.91,
+      "amount": 122804.0,
+      "cost": 159.65,
+      "reason": "跌出目标池"
+    },
+    {
+      "date": "2026-12-23",
+      "code": "002194",
+      "name": "武汉凡谷",
+      "track": "光模块",
+      "side": "sell",
+      "shares": 10600,
+      "price": 8.6,
+      "amount": 91160.0,
+      "cost": 118.51,
+      "reason": "跌出目标池"
+    },
+    {
+      "date": "2026-12-23",
+      "code": "002396",
+      "name": "星网锐捷",
+      "track": "光模块",
+      "side": "sell",
+      "shares": 2900,
+      "price": 24.74,
+      "amount": 71746.0,
+      "cost": 93.27,
+      "reason": "跌出目标池"
+    },
+    {
+      "date": "2026-12-23",
+      "code": "002635",
+      "name": "安洁科技",
+      "track": "消费电子",
+      "side": "sell",
+      "shares": 7900,
+      "price": 13.34,
+      "amount": 105386.0,
+      "cost": 137.0,
+      "reason": "跌出目标池"
+    },
+    {
+      "date": "2026-12-23",
+      "code": "002841",
+      "name": "视源股份",
+      "track": "消费电子",
+      "side": "sell",
+      "shares": 2900,
+      "price": 44.11,
+      "amount": 127919.0,
+      "cost": 166.29,
+      "reason": "跌出目标池"
+    },
+    {
+      "date": "2026-12-23",
+      "code": "301308",
+      "name": "江波龙",
+      "track": "半导体/芯片",
+      "side": "sell",
+      "shares": 300,
+      "price": 183.98,
+      "amount": 55194.0,
+      "cost": 71.75,
+      "reason": "跌出目标池"
+    },
+    {
+      "date": "2026-12-23",
+      "code": "300438",
+      "name": "鹏辉能源",
+      "track": "电池",
+      "side": "buy",
+      "shares": 1100,
+      "price": 33.42,
+      "amount": 36762.0,
+      "cost": 29.41,
+      "reason": "桶Top1 Watch 评分69.6"
     }
   ],
-  "run_count": 12,
-  "signals_processed": 8,
+  "run_count": 13,
+  "signals_processed": 9,
   "pool_built_date": "2026-12-09",
   "first_signal_date": "2026-12-10",
   "last_sel_codes": [
     "000049",
-    "000063",
-    "002194",
-    "002396",
-    "002635",
     "002812",
-    "002841",
-    "300438",
-    "301308"
+    "300438"
   ]
 }
