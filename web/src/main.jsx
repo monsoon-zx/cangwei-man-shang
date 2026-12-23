@@ -116,25 +116,32 @@ style.textContent = `
 
   /* 浅色菜单 */
   .ant-menu-light { background: transparent !important; border-right: none !important; }
-  .ant-menu-light .ant-menu-item {
-    /* 色块原来 margin 8px、宽 211px（侧栏 220px），几乎通栏。这里两侧各让到 16px、
-       宽 188px，同时 padding-left 由 24px 收到 16px —— 图标仍落在原来的 32px 上，
-       文字起位不变，只有蓝块的左右边界往里收。 */
-    margin: 2px 16px !important;
-    width: calc(100% - 32px) !important;
+  /* 一级项：有下级（.ant-menu-submenu-title）与无下级（.ant-menu-item）共用同一套盒模型，
+     否则 submenu-title 会沿用 antd 默认 margin/padding，两排尺寸对不上。 */
+  .ant-menu-light .ant-menu-item,
+  .ant-menu-light .ant-menu-submenu-title {
+    margin: 4px 12px !important;
+    width: calc(100% - 24px) !important;
     padding-left: 16px !important;
     padding-right: 12px !important;
     border-radius: 10px !important;
-    height: 38px !important;
-    line-height: 38px !important;
+    height: 44px !important;
+    line-height: 44px !important;
     color: #64748B !important;
     font-weight: 500 !important;
-    font-size: 13px !important;
+    font-size: 14px !important;
   }
-  .ant-menu-light .ant-menu-item:hover {
+  .ant-menu-light .ant-menu-item .anticon,
+  .ant-menu-light .ant-menu-submenu-title .anticon {
+    font-size: 17px !important;
+  }
+  .ant-menu-light .ant-menu-item:hover,
+  .ant-menu-light .ant-menu-submenu-title:hover {
     background: #F1F5F9 !important;
     color: #1A1A1E !important;
   }
+  .ant-menu-light .ant-menu-submenu-open > .ant-menu-submenu-title { color: #1A1A1E !important; }
+  .ant-menu-light .ant-menu-submenu-arrow { color: #94A3B8 !important; font-size: 11px !important; }
   .ant-menu-light .ant-menu-item-selected {
     background: linear-gradient(135deg, #0052FF, #4D7CFF) !important;
     color: #fff !important;
@@ -144,6 +151,16 @@ style.textContent = `
     box-shadow: none !important;
   }
   .ant-menu-light .ant-menu-item-selected .ant-menu-item-icon { color: #fff !important; }
+  /* 二级项：比一级矮一档、字号小半号，缩进由 App.jsx 的 padding-left 控制 */
+  .ant-menu-light .ant-menu-sub .ant-menu-item {
+    height: 40px !important;
+    line-height: 40px !important;
+    font-size: 13.5px !important;
+    margin-top: 2px !important;
+    margin-bottom: 2px !important;
+  }
+  .ant-menu-light .ant-menu-sub .ant-menu-item .anticon { font-size: 15px !important; }
+  .ant-menu-light .ant-menu-sub.ant-menu-inline { background: transparent !important; }
   .ant-layout-sider-trigger {
     background: #fff !important;
     border-right: none !important;
@@ -252,7 +269,7 @@ root.render(
       fontSize: 13,
     },
     components: {
-      Menu: { itemBg: 'transparent', itemSelectedBg: 'linear-gradient(135deg, #0052FF, #4D7CFF)', itemColor: '#64748B', itemSelectedColor: '#fff', itemHeight: 38, iconSize: 16 },
+      Menu: { itemBg: 'transparent', itemSelectedBg: 'linear-gradient(135deg, #0052FF, #4D7CFF)', itemColor: '#64748B', itemSelectedColor: '#fff', itemHeight: 44, iconSize: 18 },
       Card: { borderRadiusLG: 14 },
       Table: { headerBg: '#FAFAFA', headerColor: '#64748B', rowHoverBg: '#F8FAFC' },
       Button: { borderRadius: 10, controlHeight: 32 },

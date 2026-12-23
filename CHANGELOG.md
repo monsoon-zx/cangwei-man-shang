@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.13.1 (2026-12-23)
+
+### 🔭 期权模拟盘改「本机算 + option-feed 只读」前向影子账本
+
+- **规则定案**：与 codex 三轮迭代并在真实期权链历史样本（Binance EOHSummary 2023-05~10，BTC/ETH）上回测——18 类买卖/跨式/宽跨/价差、卖期权 + 逐小时止损止盈 36 组、codex v1 跨式双买、`move4_straddle` 全部未通过；`move4_straddle` v2 冻结为前向影子对照，**不成交、不自动开仓**。
+- **本机采样与记账**：`scripts/options_paper.py`（launchd `com.topup.options-paper`，每日北京时间 16:00 / 16:10）拉线上期权链（BTC/ETH，`max=6`）+ 币安现货 1h open，原文落 `data/options_paper/snapshots/`，事件只追加 `history.jsonl`、折叠出 `state.json`；周一判候选、周五取 F 结算，缺失记 `missing` 不回填。
+- **发布**：`scripts/cron/publish_options_paper.py` 单根提交强推 `option-feed` 分支的 `options/paper.json`、`options/history.json`（不碰 main，不触发部署）。
+- **线上只读**：`GET /api/options/paper` 删除 Render 端 node-cron 采样与 `option_paper_daily` 写入（建表与旧数据、`src/options/paper.js` 保留不再调用）；改读 `option-feed` raw（5s 超时、60s 缓存、校验 State、保留最后合法版本、拒绝批次倒退），读不到返回 `available:false` 不再 503。
+- **页面**（`/crypto/options/paper`）：顶部固定「历史证据不足，仅前向观察，无模拟成交。」；隐藏净值曲线/账户业绩/持仓/成交流水；展示规则版本、状态、虚拟本金、评审日期、两币采样健康、状态计数与影子记录表（两腿合约/报价/Δ/价差、信号与阈值、q、成本、结算来源、假设净额/压力值）。
+- **菜单与视觉对齐**：侧栏「模拟盘」改名「加密模拟盘」，并把「期权模拟盘」挪到「期权策略」之前；期权模拟盘页面改用与加密模拟盘同一套版式（Hero 渐变资产条、Segmented 分页签、等宽数字、底部口径注释）。
+
 ## v1.13.0 (2026-12-23)
 
 ### 🧭 加密板块结构重构 + 期权模拟盘（功能层）

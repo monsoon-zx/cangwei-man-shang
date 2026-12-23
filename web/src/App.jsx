@@ -79,13 +79,16 @@ function SidebarContent({ collapsed, onCollapse, onNavigate, currentPath, menuIt
       </div>
 
       {/* Menu */}
-      <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', paddingTop: 6 }}>
+      <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', paddingTop: 10 }}>
         <style>{`
-          .nav-menu.ant-menu-inline .ant-menu-sub .ant-menu-item { padding-left: 32px !important; }
-          .nav-menu.ant-menu-inline-collapsed > .ant-menu-item {
-            margin: 2px 8px !important;
+          .nav-menu.ant-menu-inline .ant-menu-sub .ant-menu-item { padding-left: 44px !important; }
+          .nav-menu.ant-menu-inline-collapsed > .ant-menu-item,
+          .nav-menu.ant-menu-inline-collapsed > .ant-menu-submenu > .ant-menu-submenu-title {
+            margin: 4px 8px !important;
             width: calc(100% - 16px) !important;
-            padding-inline: 14px !important;
+            padding-inline: 12px !important;
+            height: 44px !important;
+            line-height: 44px !important;
           }
         `}</style>
         <Menu
@@ -222,9 +225,9 @@ function AppShell() {
     {
       key: 'crypto', icon: <WalletOutlined />, label: '加密货币',
       children: [
-        { key: '/crypto/paper', icon: <LineChartOutlined />, label: '模拟盘', title: '加密货币模拟盘' },
-        { key: '/crypto/options', icon: <FundProjectionScreenOutlined />, label: '期权策略' },
+        { key: '/crypto/paper', icon: <LineChartOutlined />, label: '加密模拟盘', title: '加密模拟盘' },
         { key: '/crypto/options/paper', icon: <FundOutlined />, label: '期权模拟盘' },
+        { key: '/crypto/options', icon: <FundProjectionScreenOutlined />, label: '期权策略' },
       ],
     },
     { key: '/holdings', icon: <StarOutlined />, label: '自选持仓' },

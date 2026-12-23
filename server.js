@@ -1466,29 +1466,166 @@ const { scanAllSignals } = require('./src/options/strategies');
 const { getHistoricalSnapshot, calcHistoricalVolatility, diagnoseBinance } = require('./src/options/marketData');
 const { runAllBacktests } = require('./src/options/backtest');
 const { recordOptionsSnapshot, listOptionSnapshots } = require('./src/options/snapshotStore');
-const { createOptionsPaper } = require('./src/options/paper');
 
 function loadOptionChain(currency, expiry = null, maxExp = 6) {
   return binanceOptions.getOptionChainSummary(currency, expiry, maxExp);
 }
 
-// 期权模拟盘：单一共享虚拟账户。规则待定时只采样行情，不产生交易。
-const updateOptionsPaper = createOptionsPaper({ dbIsReady, dbAll, dbRun }, () => loadOptionChain('BTC'));
+// 期权模拟盘：前向影子账本（本机算 + 推 option-feed 分支，这里只读）。
+// 规则 move4_straddle v2 在真实链历史样本筛查未通过：不成交、不画净值曲线，只展示影子记录。
+const OPTIONS_PAPER_FEED_URL = process.env.OPTIONS_PAPER_FEED_URL
+  || 'https://raw.githubusercontent.com/monsoon-zx/cangwei-man-shang/option-feed/options/paper.json';
+const OPTIONS_PAPER_CACHE_MS = 60 * 1000;
+const OPTIONS_PAPER_TIMEOUT_MS = 5000;
+const OPTIONS_PAPER_COINS = ['BTC', 'ETH'];
+const OPTIONS_PAPER_STATUS = ['missing', 'no_signal', 'pending', 'priced', 'unpriced'];
+let optionsPaperCache = { at: 0, state: null, fetchedAt: null, reason: null };
 
-// Render 休眠可能错过定时采样，页面读取也可触发当天更新。
-cron.schedule('5 16-23 * * *', async () => {
-  try { await updateOptionsPaper(); }
-  catch (e) { console.error('[options-paper] 记账失败', e.message); }
-}, { timezone: 'Asia/Shanghai' });
+const paperFinite = value => typeof value === 'number' && Number.isFinite(value);
+const paperFiniteOrNull = value => value === null || paperFinite(value);
+const paperTime = value => typeof value === 'string' && !Number.isNaN(Date.parse(value));
+const paperCount = value => Number.isInteger(value) && value >= 0;
+
+function optionsPaperTotals(rows) {
+  const counts = { slots: 0, missing: 0, noSignal: 0, pending: 0, priced: 0, unpriced: 0, reasons: {} };
+  for (const row of rows) {
+    counts.slots += 1;
+    const field = row.status === 'no_signal' ? 'noSignal' : row.status;
+    counts[field] += 1;
+    if (row.reason) counts.reasons[row.reason] = (counts.reasons[row.reason] || 0) + 1;
+  }
+  return counts;
+}
+
+// 校验 option-feed 里的 State；返回 null 通过，否则返回失败标签。
+function validateOptionsPaperState(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return 'not_object';
+  if (state.schemaVersion !== 1) return 'schema';
+  if (state.ruleId !== 'move4_straddle' || state.ruleVersion !== 'v2') return 'rule';
+  if (typeof state.batchId !== 'string' || !/^\d+$/.test(state.batchId)) return 'batch_id';
+  if (!paperTime(state.generatedAt) || !paperTime(state.registeredAt)
+    || !paperTime(state.firstMonday) || !paperTime(state.reviewAt)) return 'time';
+  if (state.asOf !== null && !paperTime(state.asOf)) return 'as_of';
+  if (state.initial !== 10000 || state.cash !== 10000 || state.equity !== 10000
+    || state.nav !== 1 || state.pnl !== 0 || state.closed !== 0 || state.winRate !== null) return 'account';
+  if (state.position !== null) return 'position';
+  if (!Array.isArray(state.trades) || state.trades.length) return 'trades';
+  if (!Array.isArray(state.curve) || state.curve.length) return 'curve';
+  if (typeof state.notice !== 'string') return 'notice';
+  if (!state.health || !OPTIONS_PAPER_COINS.every(coin => {
+    const health = state.health[coin];
+    return health && paperTime(health.plannedAt)
+      && (health.lastAttemptAt === null || paperTime(health.lastAttemptAt))
+      && (health.lastSuccessAt === null || paperTime(health.lastSuccessAt))
+      && (health.sourceAt === null || paperTime(health.sourceAt))
+      && typeof health.stale === 'boolean'
+      && (health.reason === null || typeof health.reason === 'string');
+  })) return 'health';
+  if (!Array.isArray(state.shadow)) return 'shadow';
+  const ids = new Set();
+  for (const row of state.shadow) {
+    if (!row || typeof row !== 'object' || ids.has(row.id)) return 'shadow_row';
+    ids.add(row.id);
+    if (row.ruleId !== 'move4_straddle' || row.ruleVersion !== 'v2') return 'shadow_rule';
+    if (!OPTIONS_PAPER_COINS.includes(row.coin)) return 'shadow_coin';
+    if (!paperTime(row.plannedAt) || !paperTime(row.expiry) || !paperTime(row.decidedAt)) return 'shadow_time';
+    if (!OPTIONS_PAPER_STATUS.includes(row.status)) return 'shadow_status';
+    if (row.reason !== null && typeof row.reason !== 'string') return 'shadow_reason';
+    for (const key of ['prior', 'spot', 'strike', 'move', 'threshold', 'cost', 'q', 'entryFee',
+      'stressCost', 'settlement', 'intrinsic', 'exerciseFee', 'net', 'stressNet']) {
+      if (!paperFiniteOrNull(row[key])) return `shadow_${key}`;
+    }
+    if (!Array.isArray(row.executionIssues)) return 'shadow_issues';
+    for (const legKey of ['call', 'put']) {
+      const leg = row[legKey];
+      if (leg === null) continue;
+      if (!leg || typeof leg !== 'object' || typeof leg.symbol !== 'string' || !paperTime(leg.expiry)) return `leg_${legKey}`;
+      for (const key of ['bid', 'ask', 'delta', 'spread', 'fee']) if (!paperFiniteOrNull(leg[key])) return `leg_${key}`;
+    }
+  }
+  if (!state.counts || !state.byCoin) return 'counts';
+  const total = optionsPaperTotals(state.shadow);
+  for (const key of ['slots', 'missing', 'noSignal', 'pending', 'priced', 'unpriced']) {
+    if (!paperCount(state.counts[key]) || state.counts[key] !== total[key]) return 'counts';
+    for (const coin of OPTIONS_PAPER_COINS) {
+      const coinRows = state.shadow.filter(row => row.coin === coin);
+      const coinCounts = optionsPaperTotals(coinRows);
+      if (!state.byCoin[coin] || state.byCoin[coin][key] !== coinCounts[key]) return 'by_coin';
+    }
+  }
+  if (state.counts.slots !== state.counts.missing + state.counts.noSignal + state.counts.pending
+    + state.counts.priced + state.counts.unpriced) return 'counts_sum';
+  if (!state.counts.reasons || typeof state.counts.reasons !== 'object' || Array.isArray(state.counts.reasons)) return 'reasons';
+  return null;
+}
+
+// 按 UTC 最近已过的 08:10 检查两币应采日；旧批/缺采标过期。
+function optionsPaperOverdue(state, now = Date.now()) {
+  const cur = new Date(now);
+  const dueAt = Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth(), cur.getUTCDate(), 8, 10, 0);
+  const plannedAt = dueAt - (now < dueAt ? 24 * 3600000 : 0) - 10 * 60000;
+  let overdue = false;
+  let partial = false;
+  for (const coin of OPTIONS_PAPER_COINS) {
+    const health = state.health?.[coin];
+    const planned = health ? Date.parse(health.plannedAt) : NaN;
+    if (!health || !Number.isFinite(planned) || planned < plannedAt) { overdue = true; continue; }
+    if (health.stale || health.reason) partial = true;
+  }
+  if (overdue) return { stale: true, reason: 'overdue' };
+  if (partial) return { stale: true, reason: 'partial' };
+  return { stale: false, reason: null };
+}
+
+async function loadOptionsPaper() {
+  const now = Date.now();
+  if (optionsPaperCache.at && now - optionsPaperCache.at < OPTIONS_PAPER_CACHE_MS) return optionsPaperCache;
+  const previous = optionsPaperCache;
+  let next;
+  try {
+    const response = await fetch(OPTIONS_PAPER_FEED_URL, {
+      signal: AbortSignal.timeout(OPTIONS_PAPER_TIMEOUT_MS),
+      headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'cangwei-man-shang' },
+    });
+    if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { reason: 'http_error' });
+    let state;
+    try {
+      state = await response.json();
+    } catch {
+      throw Object.assign(new Error('bad json'), { reason: 'bad_json' });
+    }
+    const invalid = validateOptionsPaperState(state);
+    if (invalid) throw Object.assign(new Error(`invalid state: ${invalid}`), { reason: 'invalid_state' });
+    if (previous.state && Number(state.batchId) < Number(previous.state.batchId)) {
+      throw Object.assign(new Error('batch rollback'), { reason: 'rollback' });
+    }
+    next = { at: now, state, fetchedAt: new Date(now).toISOString(), reason: null };
+  } catch (e) {
+    const reason = e.reason || (e.name === 'TimeoutError' || e.name === 'AbortError' ? 'timeout' : 'http_error');
+    console.warn('[options-paper] 读取 option-feed 失败', reason, e.message);
+    next = { at: now, state: previous.state, fetchedAt: previous.fetchedAt, reason };
+  }
+  optionsPaperCache = next;
+  return next;
+}
 
 app.get('/api/options/paper', async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  try {
-    res.json(await updateOptionsPaper());
-  } catch (e) {
-    console.error('[options-paper] 读取失败', e.message);
-    res.status(503).json({ error: '期权模拟盘账本暂不可用' });
+  const loaded = await loadOptionsPaper();
+  if (!loaded.state) {
+    return res.json({
+      available: false, stale: true, reason: loaded.reason || 'http_error',
+      fetchedAt: null, notice: '本机账本暂不可用',
+    });
   }
+  const overdue = optionsPaperOverdue(loaded.state);
+  res.json({
+    ...loaded.state,
+    available: true,
+    stale: loaded.reason !== null || overdue.stale,
+    reason: loaded.reason || overdue.reason || null,
+    fetchedAt: loaded.fetchedAt,
+  });
 });
 
 app.get('/api/options/diag', async (req, res) => {
