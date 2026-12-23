@@ -52,6 +52,7 @@ export const getSettings = () => api.get('/settings').then(r => r.data);
 export const saveSettings = (data) => api.post('/settings', data).then(r => r.data);
 
 export const getPaper = (market) => api.get(`/paper/${market}`).then(r => r.data);
+export const getOptionsPaper = () => api.get('/options/paper', { timeout: 25000 }).then(r => r.data);
 export const getJobs = () => api.get('/jobs').then(r => r.data);
 export const getOpsStatus = () => api.get('/ops/status').then(r => r.data);
 export const runJob = (name, secret) => api.post(`/jobs/${name}/run`, null, {

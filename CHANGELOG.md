@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.13.0 (2026-12-23)
+
+### 🧭 加密板块结构重构 + 期权模拟盘（功能层）
+
+- **下线加密货币多空页**：删除 `web/src/pages/Crypto.jsx`（行情快照 + 技术指标多空条件统计）及侧栏入口；后端 `/api/crypto/*` 保留不动。
+- **侧栏改分组**：价值信号（价值信号 `/signals`、股票模拟盘 `/signals/paper`）、加密货币（模拟盘 `/crypto/paper`、期权策略 `/crypto/options`、期权模拟盘 `/crypto/options/paper`）；
+  桌面侧栏与移动端抽屉共用分组，当前分组自动展开；旧链接 `/crypto`→`/crypto/paper`、`/paper`→`/signals/paper`、`/paper/:market`、`/options`→`/crypto/options` 全部重定向。
+- **期权策略页精简**：删除「盈亏计算」「回测」两个页签及前端组件（后端 `/api/options/calculator`、`/api/options/backtest`、`/api/options/greeks`、`/api/options/price` 保留未动）；
+  「期权链」并入「策略信号」下方（共享标的、独立刷新，保留到期日切换/报价/IV/Δ/平值高亮/横向滚动），去掉页签外壳直接展示信号面板。
+- **新增期权模拟盘**（`/crypto/options/paper`，`GET /api/options/paper`）：全站共享一个虚拟账户（本金 10,000 USDT）；**策略规则待讨论，当前为 `pending`**，
+  仅每日采样 BTC 期权指数入库（`option_paper_daily(day, state)` 表，北京时间 16:05 起每小时触发 + 页面读取补采，单日幂等、不回填缺失日期），不产生虚拟交易；
+  页面标注「模拟盘、非真实成交」与「策略规则待讨论，暂未启用自动开仓」，持仓/流水/曲线为空态、累计盈亏与胜率为 `—`。
+- **合并说明**：Binance 期权链为 USDT 线性结算，模拟盘展示统一用 USDT；数据源/策略/回测算法未改。
+
 ## v1.12.12 (2026-12-22)
 
 ### 🎯 期权模块：数据源换 Binance + 买方视角修复

@@ -10,6 +10,7 @@ import {
   MenuUnfoldOutlined,
   MenuOutlined,
   FundProjectionScreenOutlined,
+  FundOutlined,
   LineChartOutlined,
   ScheduleOutlined,
 } from '@ant-design/icons';
@@ -21,10 +22,10 @@ import Dashboard from './pages/Dashboard';
 import Signals from './pages/Signals';
 import StockDetail from './pages/StockDetail';
 import Holdings from './pages/Holdings';
-import Crypto from './pages/Crypto';
 import Options from './pages/Options';
+import OptionsPaper from './pages/OptionsPaper';
 import Settings from './pages/Settings';
-import Paper from './pages/Paper';
+import { PaperPanel, LegacyPaperRedirect } from './pages/Paper';
 import Jobs from './pages/Jobs';
 
 const { Header, Sider, Content } = Layout;
@@ -61,6 +62,9 @@ function PixelLogo({ size = 36 }) {
 
 // 侧边栏菜单内容（桌面Sider和移动端Drawer共用）
 function SidebarContent({ collapsed, onCollapse, onNavigate, currentPath, menuItems, isMobile, appVersion }) {
+  const selected = currentPath.startsWith('/stock/') ? '/signals' : currentPath;
+  const group = menuItems.find(item => item.children?.some(child => child.key === selected));
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: isMobile ? '100%' : '100vh' }}>
       {/* Logo */}
@@ -76,12 +80,21 @@ function SidebarContent({ collapsed, onCollapse, onNavigate, currentPath, menuIt
 
       {/* Menu */}
       <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', paddingTop: 6 }}>
+        <style>{`
+          .nav-menu.ant-menu-inline .ant-menu-sub .ant-menu-item { padding-left: 32px !important; }
+          .nav-menu.ant-menu-inline-collapsed > .ant-menu-item {
+            margin: 2px 8px !important;
+            width: calc(100% - 16px) !important;
+            padding-inline: 14px !important;
+          }
+        `}</style>
         <Menu
+          className="nav-menu"
+          key={collapsed ? 'collapsed' : selected}
           theme="light"
           mode="inline"
-          selectedKeys={[currentPath.startsWith('/stock') ? '/signals'
-            : currentPath.startsWith('/paper') ? '/paper'
-            : currentPath]}
+          selectedKeys={[selected]}
+          defaultOpenKeys={!collapsed && group ? [group.key] : []}
           items={menuItems}
           onClick={({ key }) => { onNavigate(key); if (isMobile) onCollapse(false); }}
           style={{ border: 'none' }}
@@ -199,10 +212,21 @@ function AppShell() {
 
   const allMenuItems = [
     { key: '/', icon: <DashboardOutlined />, label: '市场总览' },
-    { key: '/signals', icon: <ThunderboltOutlined />, label: '价值信号' },
-    { key: '/crypto', icon: <WalletOutlined />, label: '加密货币' },
-    { key: '/paper', icon: <LineChartOutlined />, label: '模拟盘' },
-    { key: '/options', icon: <FundProjectionScreenOutlined />, label: '期权策略' },
+    {
+      key: 'value', icon: <ThunderboltOutlined />, label: '价值信号',
+      children: [
+        { key: '/signals', icon: <ThunderboltOutlined />, label: '价值信号' },
+        { key: '/signals/paper', icon: <LineChartOutlined />, label: '股票模拟盘' },
+      ],
+    },
+    {
+      key: 'crypto', icon: <WalletOutlined />, label: '加密货币',
+      children: [
+        { key: '/crypto/paper', icon: <LineChartOutlined />, label: '模拟盘', title: '加密货币模拟盘' },
+        { key: '/crypto/options', icon: <FundProjectionScreenOutlined />, label: '期权策略' },
+        { key: '/crypto/options/paper', icon: <FundOutlined />, label: '期权模拟盘' },
+      ],
+    },
     { key: '/holdings', icon: <StarOutlined />, label: '自选持仓' },
     {
       key: '/jobs',
@@ -220,12 +244,11 @@ function AppShell() {
   ];
 
   const menuItems = allMenuItems.filter(item => !item.adminOnly || user?.role === 'admin');
+  const currentPath = location.pathname.replace(/\/+$/, '') || '/';
 
   const getPageTitle = () => {
-    const item = allMenuItems.find(i => i.key === location.pathname);
-    return item?.title || item?.label
-      || (location.pathname.startsWith('/stock/') ? '个股详情' : '')
-      || (location.pathname.startsWith('/paper') ? '模拟盘' : '');
+    const item = allMenuItems.flatMap(i => i.children || i).find(i => i.key === currentPath);
+    return item?.title || item?.label || (currentPath.startsWith('/stock/') ? '个股详情' : '');
   };
 
   const currentTime = new Date();
@@ -259,7 +282,7 @@ function AppShell() {
             collapsed={collapsed}
             onCollapse={setCollapsed}
             onNavigate={navigate}
-            currentPath={location.pathname}
+            currentPath={currentPath}
             menuItems={menuItems}
             isMobile={false}
             appVersion={appVersion}
@@ -283,7 +306,7 @@ function AppShell() {
             collapsed={false}
             onCollapse={setMobileMenuOpen}
             onNavigate={navigate}
-            currentPath={location.pathname}
+            currentPath={currentPath}
             menuItems={menuItems}
             isMobile={true}
             appVersion={appVersion}
@@ -334,11 +357,15 @@ function AppShell() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/signals" element={<Signals />} />
-            <Route path="/crypto" element={<Crypto />} />
-            <Route path="/paper" element={<Paper />} />
-            <Route path="/paper/:market" element={<Paper />} />
+            <Route path="/signals/paper" element={<PaperPanel key="ashare" market="ashare" />} />
+            <Route path="/crypto/paper" element={<PaperPanel key="crypto" market="crypto" />} />
+            <Route path="/crypto/options" element={<Options />} />
+            <Route path="/crypto/options/paper" element={<OptionsPaper />} />
+            <Route path="/crypto" element={<Navigate to="/crypto/paper" replace />} />
+            <Route path="/paper" element={<LegacyPaperRedirect />} />
+            <Route path="/paper/:market" element={<LegacyPaperRedirect />} />
+            <Route path="/options" element={<Navigate to="/crypto/options" replace />} />
             <Route path="/jobs" element={<Jobs />} />
-            <Route path="/options" element={<Options />} />
             <Route path="/stock/:code" element={<StockDetail />} />
             <Route path="/holdings" element={<Holdings />} />
             <Route path="/settings" element={<RequireAdmin><Settings /></RequireAdmin>} />

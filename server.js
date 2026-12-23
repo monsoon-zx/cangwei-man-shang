@@ -1466,6 +1466,30 @@ const { scanAllSignals } = require('./src/options/strategies');
 const { getHistoricalSnapshot, calcHistoricalVolatility, diagnoseBinance } = require('./src/options/marketData');
 const { runAllBacktests } = require('./src/options/backtest');
 const { recordOptionsSnapshot, listOptionSnapshots } = require('./src/options/snapshotStore');
+const { createOptionsPaper } = require('./src/options/paper');
+
+function loadOptionChain(currency, expiry = null, maxExp = 6) {
+  return binanceOptions.getOptionChainSummary(currency, expiry, maxExp);
+}
+
+// 期权模拟盘：单一共享虚拟账户。规则待定时只采样行情，不产生交易。
+const updateOptionsPaper = createOptionsPaper({ dbIsReady, dbAll, dbRun }, () => loadOptionChain('BTC'));
+
+// Render 休眠可能错过定时采样，页面读取也可触发当天更新。
+cron.schedule('5 16-23 * * *', async () => {
+  try { await updateOptionsPaper(); }
+  catch (e) { console.error('[options-paper] 记账失败', e.message); }
+}, { timezone: 'Asia/Shanghai' });
+
+app.get('/api/options/paper', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(await updateOptionsPaper());
+  } catch (e) {
+    console.error('[options-paper] 读取失败', e.message);
+    res.status(503).json({ error: '期权模拟盘账本暂不可用' });
+  }
+});
 
 app.get('/api/options/diag', async (req, res) => {
   res.json(await diagnoseBinance());
@@ -1482,7 +1506,7 @@ app.get('/api/options/chain', async (req, res) => {
     const currency = (req.query.currency || 'BTC').toUpperCase();
     const expiry = req.query.expiry ? parseInt(req.query.expiry) : null;
     const maxExp = parseInt(req.query.max || '6');
-    const result = await binanceOptions.getOptionChainSummary(currency, expiry, maxExp);
+    const result = await loadOptionChain(currency, expiry, maxExp);
     res.json(result);
   } catch(e) { optionsDataError(res, e); }
 });

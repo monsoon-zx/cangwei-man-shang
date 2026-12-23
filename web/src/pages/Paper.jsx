@@ -6,7 +6,7 @@ import {
   ReloadOutlined, RiseOutlined, FallOutlined, ClockCircleOutlined, WalletOutlined, InfoCircleOutlined,
 } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { getPaper } from '../api';
 import { useIsMobile } from '../utils/useIsMobile';
 
@@ -968,25 +968,7 @@ export function PaperPanel({ market }) {
   );
 }
 
-export default function Paper() {
+export function LegacyPaperRedirect() {
   const { market } = useParams();
-  const navigate = useNavigate();
-  const [tab, setTab] = useState(market === 'crypto' ? 'crypto' : 'ashare');
-  useEffect(() => { setTab(market === 'crypto' ? 'crypto' : 'ashare'); }, [market]);
-  const changeTab = key => { setTab(key); navigate(`/paper/${key}`, { replace: true }); };
-  return (
-    <div>
-      <div style={{ marginBottom: 12 }}>
-        <Segmented
-          value={tab}
-          onChange={changeTab}
-          options={[
-            { label: 'A 股模拟盘', value: 'ashare' },
-            { label: '加密模拟盘', value: 'crypto' },
-          ]}
-        />
-      </div>
-      <PaperPanel market={tab} />
-    </div>
-  );
+  return <Navigate to={market === 'crypto' ? '/crypto/paper' : '/signals/paper'} replace />;
 }
