@@ -48,7 +48,14 @@ import time
 import urllib.error
 import urllib.request
 
-BASE_URL = os.environ.get("BASE_URL", "https://topupup.onrender.com")
+_DEFAULT_BASE_URL = "https://topupup.onrender.com"
+BASE_URL = os.environ.get("BASE_URL", _DEFAULT_BASE_URL).rstrip("/")
+# 旧域名 cangwei-man-shang.onrender.com 已删服务（404）。workflow 里的 BASE_URL
+# 需要 workflow scope 才能改，这里兜底：env 若还是旧域名，一律改用当前默认值。
+if "cangwei-man-shang.onrender.com" in BASE_URL:
+    print(f"⚠️ BASE_URL 仍指向已下线的旧域名（{BASE_URL}），改用 {_DEFAULT_BASE_URL}；"
+          "请更新 .github/workflows/monitor.yml")
+    BASE_URL = _DEFAULT_BASE_URL
 ISSUE_TITLE = "[监控] 线上健康异常"
 
 # ---- 阈值（按需调整） ----
