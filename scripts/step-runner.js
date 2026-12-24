@@ -6,7 +6,7 @@
  */
 const https = require('https');
 
-const BASE = 'https://cangwei-man-shang.onrender.com';
+const BASE = 'https://topupup.onrender.com';
 const STEP = process.argv[2] || 'indicators';
 const BATCH = parseInt(process.argv[3]) || 20;
 const STUCK_MAX = parseInt(process.argv[4]) || 8;

@@ -6,7 +6,7 @@ const axios = require('axios');
 const iconv = require('iconv-lite');
 const path = require('path');
 
-const SERVER = process.argv[2] || 'https://cangwei-man-shang.onrender.com';
+const SERVER = process.argv[2] || 'https://topupup.onrender.com';
 const BATCH_SIZE = 20;
 const SLEEP_MS = 200;
 

@@ -51,7 +51,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-BASE_URL = os.environ.get("BASE_URL", "https://cangwei-man-shang.onrender.com")
+BASE_URL = os.environ.get("BASE_URL", "https://topupup.onrender.com")
 ENDPOINT = BASE_URL.rstrip("/") + "/api/sync/step"
 HEALTH = BASE_URL.rstrip("/") + "/api/monitor/health"
 

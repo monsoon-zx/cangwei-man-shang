@@ -17,7 +17,7 @@ const EastMoneyDC = axios.create({
   }
 });
 
-const RENDER_URL = 'https://cangwei-man-shang.onrender.com';
+const RENDER_URL = 'https://topupup.onrender.com';
 
 async function getStockPoolCodes() {
   const res = await axios.get(`${RENDER_URL}/api/stocks`, {

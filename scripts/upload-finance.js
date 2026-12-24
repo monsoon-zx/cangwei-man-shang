@@ -5,7 +5,7 @@
 const axios = require('axios');
 const { getFinancialData } = require('../src/data/finance');
 
-const SERVER = process.argv[2] || 'https://cangwei-man-shang.onrender.com';
+const SERVER = process.argv[2] || 'https://topupup.onrender.com';
 const BATCH = 20;  // 拉取批大小
 
 async function getPoolCodes() {

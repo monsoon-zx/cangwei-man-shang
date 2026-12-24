@@ -3,7 +3,7 @@ const https = require('https');
 
 function req(path, method='GET', timeout=55000) {
   return new Promise((resolve, reject) => {
-    const url = new URL('https://cangwei-man-shang.onrender.com' + path);
+    const url = new URL('https://topupup.onrender.com' + path);
     const r = https.request({ hostname: url.hostname, port:443, path: url.pathname+url.search, method, timeout, headers:{'Connection':'close'} }, res => {
       let d=''; res.on('data',c=>d+=c); res.on('end',()=>{ try{resolve(JSON.parse(d));}catch(e){resolve({_e:d.slice(0,200)});} });
     });

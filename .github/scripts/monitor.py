@@ -48,7 +48,7 @@ import time
 import urllib.error
 import urllib.request
 
-BASE_URL = os.environ.get("BASE_URL", "https://cangwei-man-shang.onrender.com")
+BASE_URL = os.environ.get("BASE_URL", "https://topupup.onrender.com")
 ISSUE_TITLE = "[监控] 线上健康异常"
 
 # ---- 阈值（按需调整） ----

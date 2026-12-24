@@ -6,7 +6,7 @@
 const https = require('https');
 const http = require('http');
 
-const BASE = process.env.BASE_URL || 'https://cangwei-man-shang.onrender.com';
+const BASE = process.env.BASE_URL || 'https://topupup.onrender.com';
 const BATCH_SIZE = 15; // 每批评15只，约30-40秒
 const DELAY_MS = 800;  // 批间延时
 

@@ -8,7 +8,7 @@
  */
 const https = require('https');
 
-const BASE = 'https://cangwei-man-shang.onrender.com';
+const BASE = 'https://topupup.onrender.com';
 const BATCH = 6;
 const DELAY_MS = 400;
 

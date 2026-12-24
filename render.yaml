@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cangwei-man-shang
+    name: topupup
     env: node
     plan: free
     buildCommand: npm install && npm run build

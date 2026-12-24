@@ -8,7 +8,7 @@
 const axios = require('axios');
 const iconv = require('iconv-lite');
 
-const SERVER = process.argv[2] || 'https://cangwei-man-shang.onrender.com';
+const SERVER = process.argv[2] || 'https://topupup.onrender.com';
 const BATCH = 40;  // 腾讯每批最多约50只
 // v1.12.11 起 valuation-upload 必须带 trade_date（缺了 400）、/api/sync/step 需 x-admin-secret
 const TODAY = (() => {
