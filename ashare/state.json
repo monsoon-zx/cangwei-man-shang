@@ -10,7 +10,7 @@
       "entry_price": 19.55,
       "entry_date": "2026-12-22",
       "halt_below": null,
-      "last_price": 19.28
+      "last_price": 19.44
     },
     "002812": {
       "name": "恩捷股份",
@@ -19,7 +19,7 @@
       "entry_price": 41.87,
       "entry_date": "2026-12-22",
       "halt_below": null,
-      "last_price": 41.81
+      "last_price": 41.83
     },
     "300438": {
       "name": "鹏辉能源",
@@ -28,19 +28,19 @@
       "entry_price": 33.87833333333333,
       "entry_date": "2026-12-22",
       "halt_below": null,
-      "last_price": 32.52
+      "last_price": 32.79
     }
   },
-  "last_signal_date": "2026-12-22",
-  "last_exec_date": "2026-12-23",
+  "last_signal_date": "2026-12-23",
+  "last_exec_date": "2026-12-24",
   "pending": {
-    "signal_date": "2026-12-23",
+    "signal_date": "2026-12-24",
     "items": [
       {
         "code": "000049",
         "name": "德赛电池",
         "track": "电池",
-        "score": 81.54,
+        "score": 84.11,
         "rating": "Buy",
         "weight_pct": 12.0
       },
@@ -48,7 +48,7 @@
         "code": "002812",
         "name": "恩捷股份",
         "track": "电池",
-        "score": 74.87,
+        "score": 74.27,
         "rating": "Watch",
         "weight_pct": 12.0
       },
@@ -56,7 +56,7 @@
         "code": "300438",
         "name": "鹏辉能源",
         "track": "电池",
-        "score": 70.92,
+        "score": 72.35,
         "rating": "Watch",
         "weight_pct": 12.0
       }
@@ -162,6 +162,16 @@
       "turnover_pct": 30.16,
       "cost": 775.88,
       "ret_pct": 0.91
+    },
+    {
+      "date": "2026-12-24",
+      "equity": 1011135.67,
+      "cash": 653495.67,
+      "position_value": 357640.0,
+      "n_positions": 3,
+      "turnover_pct": 0.0,
+      "cost": 0,
+      "ret_pct": 1.114
     }
   ],
   "benchmarks": [
@@ -272,6 +282,18 @@
       "cum_bm_full": 96.9377,
       "cum_bm_track": 96.3023,
       "cum_bm_sel_ew": 99.6024
+    },
+    {
+      "date": "2026-12-24",
+      "bm_full_pct": 0.79,
+      "bm_track_pct": 1.047,
+      "bm_sel_ew_pct": 0.569,
+      "n_full": 600,
+      "n_track": 375,
+      "n_sel": 3,
+      "cum_bm_full": 97.7033,
+      "cum_bm_track": 97.3107,
+      "cum_bm_sel_ew": 100.1695
     }
   ],
   "trades": [
@@ -516,8 +538,8 @@
       "reason": "桶Top1 Watch 评分69.6"
     }
   ],
-  "run_count": 13,
-  "signals_processed": 9,
+  "run_count": 14,
+  "signals_processed": 10,
   "pool_built_date": "2026-12-09",
   "first_signal_date": "2026-12-10",
   "last_sel_codes": [
