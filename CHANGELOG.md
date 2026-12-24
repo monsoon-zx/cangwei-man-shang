@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.13.2 (2026-12-24)
+
+### 🔒 补回写接口鉴权（修复 v1.12.12 整段丢失的回归）
+
+- **背景**：`65138cc`（v1.12.11）加的 `requireAdmin`（1 处定义 + 13 个写路由挂载）在 `211d7be`（v1.12.12）被整段删掉，线上约 48h 处于写接口无鉴权状态（`POST /api/settings` 等匿名可达）。
+- **恢复鉴权**：`requireAdmin` 中间件（`getAdminSecretState` 三态：缺配置/读库失败 503，不匹配 401，`timingSafeEqual` 定长比较），挂回 13 个写路由：`POST /api/sync`、`/api/sync/step`、`/api/cleanup/remove-stocks`、`/api/settings`、`/api/datasource`、`/api/stock-pool/refresh`、`/api/universe/refresh`、`/api/universe/upload-batch`、`/api/universe/reset`、`/api/scores/upload`、`/api/stock-pool/add`、`/api/portfolio`，以及 `DELETE /api/portfolio/:code`。
+- **恢复参数绑定**：`/api/sync/step` 的 `finance-upload` / `valuation-upload` 从字符串拼接改回占位符绑定 + 逐行校验（code 6 位数字、日期 `YYYYMMDD` 或 `YYYY-MM-DD` 并规整为 8 位、数值必须有限），坏行整批 400 并指出 index/field。
+- **调用方**：本机 `job_daily.sh` 已 source `~/.config/topup/admin.env`；GitHub Actions `monitor.yml` 需补 `TOPUP_ADMIN_SECRET: ${{ secrets.TOPUP_ADMIN_SECRET }}`（仓库 secret 已存在），否则 K 线自愈 POST 会被 401 拒绝。
+- **另含**：仓库内旧域名 `cangwei-man-shang.onrender.com` → `topupup.onrender.com`（脚本与 render.yaml；workflow 的一行待 GitHub 网页改）。
+
 ## v1.13.1 (2026-12-23)
 
 ### 🔭 期权模拟盘改「本机算 + option-feed 只读」前向影子账本
