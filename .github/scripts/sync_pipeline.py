@@ -70,19 +70,33 @@ def log(msg):
     print(f"[{bj_now().strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def site_open(req, timeout):
+    secret = os.environ.get("TOPUP_ADMIN_SECRET")
+    if secret and req.full_url.startswith("https://topupup.onrender.com/api/") and req.selector != "/api/version":
+        req.add_unredirected_header("x-admin-secret", secret)
+    try:
+        return urllib.request.build_opener(NoRedirect).open(req, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise SystemExit("机器认证失败，请检查 TOPUP_ADMIN_SECRET") from exc
+        raise
+
+
 def post(payload):
     # v1.12.11 起 /api/sync/step 要求 x-admin-secret（缺头 → 401）
     headers = {"Content-Type": "application/json", "User-Agent": "sync-pipeline"}
-    secret = os.environ.get("TOPUP_ADMIN_SECRET", "")
-    if secret:
-        headers["x-admin-secret"] = secret
     req = urllib.request.Request(
         ENDPOINT,
         data=json.dumps(payload).encode("utf-8"),
         headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=CALL_TIMEOUT) as r:
+    with site_open(req, timeout=CALL_TIMEOUT) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -105,7 +119,7 @@ def call_with_retry(payload):
 
 def health():
     req = urllib.request.Request(HEALTH, headers={"User-Agent": "sync-pipeline"})
-    with urllib.request.urlopen(req, timeout=CALL_TIMEOUT) as r:
+    with site_open(req, timeout=CALL_TIMEOUT) as r:
         return json.loads(r.read().decode("utf-8"))
 
 

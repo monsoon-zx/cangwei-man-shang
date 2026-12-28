@@ -7,6 +7,7 @@ import {
   RiseOutlined, FallOutlined, ReloadOutlined, ThunderboltOutlined,
   FundOutlined, WarningOutlined
 } from '@ant-design/icons';
+import api from '../api';
 import { useIsMobile } from '../utils/useIsMobile';
 
 const { Title, Text } = Typography;
@@ -56,8 +57,7 @@ function SignalsPanel({ currency }) {
   const load = async () => {
     setLoading(true);
     try {
-      const resp = await fetch(`/api/options/signals?currency=${currency}&bias=${bias}`);
-      const d = await resp.json();
+      const { data: d } = await api.get(`/options/signals?currency=${currency}&bias=${bias}`);
       setData(d);
     } catch(e) { setData({ error: e.message }); }
     setLoading(false);
@@ -160,8 +160,7 @@ function OptionChain({ currency }) {
   const load = async () => {
     setLoading(true);
     try {
-      const resp = await fetch(`/api/options/chain?currency=${currency}`);
-      const d = await resp.json();
+      const { data: d } = await api.get(`/options/chain?currency=${currency}`);
       setChain(d);
       setSelectedExpiry(prev => d.chains?.some(c => c.expiryTimestamp === prev)
         ? prev : d.chains?.[0]?.expiryTimestamp ?? null);

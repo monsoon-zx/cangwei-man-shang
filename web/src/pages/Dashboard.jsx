@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import ReactECharts from 'echarts-for-react';
+import { useAuth } from '../auth';
 import { getOverview, triggerSync } from '../api';
 import { useIsMobile } from '../utils/useIsMobile';
 
@@ -60,6 +61,7 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const { user } = useAuth();
   const [syncing, setSyncing] = useState(false);
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -75,9 +77,12 @@ export default function Dashboard() {
 
   const handleSync = async () => {
     setSyncing(true);
-    await triggerSync();
-    setTimeout(load, 2500);
-    setTimeout(() => setSyncing(false), 4000);
+    try {
+      await triggerSync();
+      setTimeout(load, 2500);
+    } catch (e) {
+      setError(e.response?.data?.error || '同步失败');
+    } finally { setSyncing(false); }
   };
 
   if (loading) return <div style={{ textAlign: 'center', padding: 120 }}><Spin size="large" /></div>;
@@ -224,8 +229,8 @@ export default function Dashboard() {
           <Title level={isMobile ? 5 : 4} style={{ margin: 0, fontWeight: 700 }}>今日市场</Title>
           <Text type="secondary" style={{ fontSize: 12 }}>{data.date} · {data.total_stocks}只股票 · 收盘数据</Text>
         </div>
-        <Button icon={<ReloadOutlined spin={syncing}/>} onClick={handleSync} loading={syncing} size={isMobile ? "small" : "middle"}>
-          {syncing ? '同步中' : '刷新数据'}
+        <Button icon={<ReloadOutlined spin={syncing}/>} onClick={user?.role === 'admin' ? handleSync : load} loading={syncing} size={isMobile ? "small" : "middle"}>
+          {syncing ? '同步中' : user?.role === 'admin' ? '触发同步' : '刷新数据'}
         </Button>
       </div>
 

@@ -18,9 +18,10 @@ const EastMoneyDC = axios.create({
 });
 
 const RENDER_URL = 'https://topupup.onrender.com';
+const site = require('./machine').client(RENDER_URL);
 
 async function getStockPoolCodes() {
-  const res = await axios.get(`${RENDER_URL}/api/stocks`, {
+  const res = await site.get('/api/stocks', {
     params: { pageSize: 250, page: 1 },
     timeout: 25000,
   });
@@ -77,12 +78,11 @@ async function uploadToRender(records) {
   for (let i = 0; i < records.length; i += 30) {
     const batch = records.slice(i, i + 30);
     try {
-      const res = await axios.post(`${RENDER_URL}/api/sync/step`, {
+      const res = await site.post('/api/sync/step', {
         step: 'finance-upload',
         records: batch,
       }, { 
         timeout: 50000,
-        headers: { 'Content-Type': 'application/json' },
         maxContentLength: Infinity,
         maxBodyLength: Infinity,
       });

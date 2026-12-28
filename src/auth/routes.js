@@ -1,0 +1,199 @@
+const { randomBytes } = require('node:crypto');
+const { transaction } = require('./pool');
+const { hashPassword, verifyPassword, passwordError, inviteAllowed, temporaryPassword } = require('./password');
+const { issueSession, lookupSession, readToken, cookie, digest } = require('./session');
+
+const fields = 'id,email,role,must_change_password';
+const invalid = '邮箱或密码不正确（连续失败 5 次将锁定 15 分钟）';
+
+function fail(status, message, code) {
+  throw Object.assign(new Error(message), { status, authCode: code });
+}
+
+function normalizeEmail(value) {
+  if (typeof value !== 'string' || /[^\x21-\x7e]/.test(value.trim())) return null;
+  const email = value.trim().toLowerCase();
+  const [local, domain, extra] = email.split('@');
+  if (extra !== undefined || !domain?.includes('.') || email.length > 254 ||
+      !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$/.test(local) || /^\.|\.$|\.\./.test(local) ||
+      !domain.split('.').every(part => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))) return null;
+  return email;
+}
+
+function validatePassword(password) {
+  if (typeof password !== 'string') fail(400, '请填写密码');
+  const reason = passwordError(password);
+  if (reason) fail(422, reason, 'WEAK_PASSWORD');
+}
+
+function remember(map, key, value) {
+  if (map.size >= 10000 && !map.has(key)) map.delete(map.keys().next().value);
+  map.set(key, value);
+}
+
+function mountAuth(app, db) {
+  const attempts = new Map();
+  const failures = new Map();
+
+  function limit(key, max) {
+    const now = Date.now();
+    const recent = (attempts.get(key) || []).filter(time => now - time < 3600000);
+    if (recent.length >= max) fail(429, '请求过于频繁，请稍后再试');
+    remember(attempts, key, [...recent, now]);
+  }
+
+  async function signIn(req, res, writeUser) {
+    const result = await transaction(db, async client => {
+      const user = await writeUser(client);
+      return { user, token: await issueSession(client, req, user.id) };
+    });
+    res.setHeader('Set-Cookie', cookie(result.token));
+    res.json({ user: result.user });
+  }
+
+  app.post('/api/auth/register', async (req, res) => {
+    limit('register:' + req.ip, 10);
+    if (process.env.AUTH_REGISTER_MODE === 'closed') fail(403, '暂未开放注册');
+    const { email: raw, password, inviteCode } = req.body || {};
+    const email = normalizeEmail(raw);
+    if (!email) fail(400, '邮箱格式不正确');
+    validatePassword(password);
+    if (!inviteAllowed(inviteCode)) fail(403, '邀请码无效或未开放注册');
+    const hash = await hashPassword(password);
+    await signIn(req, res, async client => {
+      const result = await client.query(`INSERT INTO app_private.users (email,password_hash,role)
+        VALUES ($1,$2,'user') RETURNING ${fields}`, [email, hash]);
+      return result.rows[0];
+    });
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    limit('login:' + req.ip, 30);
+    const email = normalizeEmail(req.body?.email);
+    const password = req.body?.password;
+    if (!email || typeof password !== 'string') fail(401, invalid, 'INVALID_CREDENTIALS');
+    if (failures.get(email)?.until > Date.now()) fail(401, invalid, 'INVALID_CREDENTIALS');
+    const { rows: [account] } = await db.query(`SELECT id,password_hash,status,must_change_password
+      FROM app_private.users WHERE lower(email)=$1`, [email]);
+    if (!await verifyPassword(password, account?.password_hash)) {
+      const previous = failures.get(email);
+      const count = previous?.until ? 1 : (previous?.count || 0) + 1;
+      if (!(previous?.until > Date.now())) {
+        remember(failures, email, { count, until: count >= 5 ? Date.now() + 900000 : 0 });
+      }
+      fail(401, invalid, 'INVALID_CREDENTIALS');
+    }
+    if (account.status !== 'active') fail(403, '账号已禁用', 'ACCOUNT_DISABLED');
+    // 首次使用即销毁临时密码。仅受限会话可换密，丢失会话须由管理员重发。
+    const replacement = account.must_change_password ? await hashPassword(randomBytes(32)) : null;
+    await signIn(req, res, async client => {
+      const args = [account.id, account.password_hash];
+      if (replacement) args.push(replacement);
+      const { rows: [user] } = await client.query(`UPDATE app_private.users SET last_login_at=now()
+        ${replacement ? ', password_hash=$3, updated_at=now()' : ''}
+        WHERE id=$1 AND password_hash=$2 AND status='active' RETURNING ${fields}`, args);
+      if (!user) fail(401, invalid, 'INVALID_CREDENTIALS');
+      return user;
+    });
+    failures.delete(email);
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const mode = process.env.AUTH_REGISTER_MODE ?? 'invite';
+    res.set('X-Register-Mode', ['invite', 'open'].includes(mode) ? mode : 'closed');
+    res.json({ user: req.user });
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    const token = readToken(req);
+    if (token) await db.query('DELETE FROM app_private.sessions WHERE id=$1', [digest(token)]);
+    res.setHeader('Set-Cookie', cookie(''));
+    res.status(204).end();
+  });
+
+  app.post('/api/auth/change-password', async (req, res) => {
+    if (!req.user) fail(401, '请先登录');
+    limit('change:' + req.ip, 20);
+    const { currentPassword, newPassword } = req.body || {};
+    validatePassword(newPassword);
+    const { rows: [old] } = await db.query('SELECT password_hash FROM app_private.users WHERE id=$1', [req.user.id]);
+    if (!old) fail(401, '会话已失效');
+    if (!req.user.must_change_password) {
+      if (typeof currentPassword !== 'string' || !await verifyPassword(currentPassword, old.password_hash)) {
+        fail(403, '当前密码不正确');
+      }
+      if (newPassword === currentPassword) fail(422, '新密码不能与当前密码相同', 'WEAK_PASSWORD');
+    }
+    const hash = await hashPassword(newPassword);
+    await signIn(req, res, async client => {
+      const actor = await lookupSession(client, readToken(req));
+      if (!actor || actor.id !== req.user.id) fail(401, '会话已失效');
+      // AFTER UPDATE 触发器清掉全部旧会话，随后 signIn 在同一事务签发新会话。
+      const { rows: [user] } = await client.query(`UPDATE app_private.users
+        SET password_hash=$1,must_change_password=false,updated_at=now()
+        WHERE id=$2 AND password_hash=$3 RETURNING ${fields}`, [hash, actor.id, old.password_hash]);
+      if (!user) fail(401, '会话已失效');
+      return user;
+    });
+    failures.delete(req.user.email);
+  });
+
+  app.get('/api/admin/users', async (req, res) => {
+    const { rows } = await db.query(`SELECT ${fields},status,created_at,last_login_at
+      FROM app_private.users ORDER BY created_at DESC`);
+    res.json(rows);
+  });
+
+  async function manage(req, sql, args = []) {
+    const id = req.params.id.toLowerCase();
+    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) fail(400, '账号 ID 无效');
+    return transaction(db, async client => {
+      const actor = await lookupSession(client, readToken(req));
+      if (actor?.role !== 'admin' || actor.must_change_password) fail(403, '仅管理员可访问');
+      if (req.method === 'DELETE' && actor.id === id) fail(400, '不能删除自己的账号', 'CANNOT_DELETE_SELF');
+      const { rows: [row] } = await client.query(sql + ' RETURNING email', [id, ...args]);
+      if (!row) fail(404, '账号不存在');
+      return row;
+    });
+  }
+
+  app.patch('/api/admin/users/:id/role', async (req, res) => {
+    const role = req.body?.role;
+    if (!['user', 'admin'].includes(role)) fail(400, '角色无效');
+    await manage(req, 'UPDATE app_private.users SET role=$2,updated_at=now() WHERE id=$1', [role]);
+    res.json({ ok: true });
+  });
+
+  app.patch('/api/admin/users/:id/status', async (req, res) => {
+    const status = req.body?.status;
+    if (!['active', 'disabled'].includes(status)) fail(400, '状态无效');
+    await manage(req, 'UPDATE app_private.users SET status=$2,updated_at=now() WHERE id=$1', [status]);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/users/:id/reset-password', async (req, res) => {
+    const password = temporaryPassword();
+    const row = await manage(req, `UPDATE app_private.users SET password_hash=$2,
+      must_change_password=true,updated_at=now() WHERE id=$1`, [await hashPassword(password)]);
+    failures.delete(row.email);
+    res.json({ temporaryPassword: password });
+  });
+
+  app.delete('/api/admin/users/:id', async (req, res) => {
+    await manage(req, 'DELETE FROM app_private.users WHERE id=$1');
+    res.status(204).end();
+  });
+
+  app.use(['/api/auth', '/api/admin/users'], (err, req, res, next) => {
+    if (err.constraint === 'last_admin_guard' || err.message === 'last_admin_guard') {
+      return res.status(409).json({ error: '至少需要保留一名启用的管理员', code: 'LAST_ADMIN' });
+    }
+    if (err.code === '23505') return res.status(409).json({ error: '该邮箱已被注册，请直接登录或联系管理员重置密码' });
+    if (err.type) return res.status(err.status || 400).json({ error: '请求体无效或过大' });
+    if (err.status) return res.status(err.status).json({ error: err.message, code: err.authCode });
+    console.error('[auth] database error', err.code);
+    res.status(503).json({ error: '认证服务暂不可用' });
+  });
+}
+
+module.exports = { mountAuth, normalizeEmail };

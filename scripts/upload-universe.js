@@ -7,6 +7,7 @@ const iconv = require('iconv-lite');
 const path = require('path');
 
 const SERVER = process.argv[2] || 'https://topupup.onrender.com';
+const site = require('./machine').client(SERVER);
 const BATCH_SIZE = 20;
 const SLEEP_MS = 200;
 
@@ -357,7 +358,7 @@ async function uploadToServer(stocks) {
     let ok = false;
     for (let retry = 0; retry < 3 && !ok; retry++) {
       try {
-        const res = await axios.post(`${SERVER}/api/universe/upload-batch`, {
+        const res = await site.post('/api/universe/upload-batch', {
           stocks: batch.map(s => ({
             code: s.code,
             name: s.name,

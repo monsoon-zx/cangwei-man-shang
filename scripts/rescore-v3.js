@@ -7,22 +7,25 @@
  * 4. 并发ping version保活防止Render suspend
  */
 const https = require('https');
+const machine = require('./machine');
 
 const BASE = 'https://topupup.onrender.com';
+const headers = machine.headers(BASE);
 const BATCH = 6;
 const DELAY_MS = 400;
 
 function req(path, method='GET', timeout=55000) {
   return new Promise((resolve, reject) => {
     const url = new URL(BASE + path);
-    const r = https.request({ hostname: url.hostname, port:443, path: url.pathname+url.search, method, timeout, headers:{'Connection':'close'} }, res => {
+    const r = https.request({ hostname: url.hostname, port:443, path: url.pathname, method, timeout, headers: method === 'POST' ? headers : {} }, res => {
+      machine.checkStatus(res.statusCode);
       let d=''; res.on('data',c=>d+=c); res.on('end',()=>{
         try{ resolve(JSON.parse(d)); }catch(e){ resolve({_parse:true, raw:d.slice(0,300), status:res.statusCode}); }
       });
     });
     r.on('error', reject);
     r.on('timeout',()=>r.destroy(new Error('timeout')));
-    r.end();
+    r.end(method === 'POST' ? JSON.stringify(Object.fromEntries(url.searchParams)) : undefined);
   });
 }
 const sleep = ms => new Promise(r=>setTimeout(r,ms));

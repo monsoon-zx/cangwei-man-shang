@@ -397,11 +397,12 @@ function EquityChart({ data, isMobile }) {
       formatter: params => {
         const date = params?.[0]?.axisValueLabel ?? params?.[0]?.name;
         const point = byDate.get(date);
-        if (!point) return date;
+        const escape = text => String(text ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+        if (!point) return escape(date);
         const row = (label, value, color) => `<div style="display:flex;justify-content:space-between;gap:18px;line-height:20px;font-size:12px">
           <span style="color:#8E8E93">${label}</span>
-          <span style="font-family:var(--font-mono);font-weight:600;color:${color || '#1A1A1E'}">${value}</span></div>`;
-        return `<div style="font-weight:600;margin-bottom:4px;font-size:12px">${date}</div>`
+          <span style="font-family:var(--font-mono);font-weight:600;color:${color || '#1A1A1E'}">${escape(value)}</span></div>`;
+        return `<div style="font-weight:600;margin-bottom:4px;font-size:12px">${escape(date)}</div>`
           + row(isNav ? '净值' : '权益', isNav ? `${point.value.toFixed(2)} ×` : money(point.value))
           + (point.retPct != null ? row('累计收益', pct(point.retPct, 2, true), tone(point.retPct)) : '')
           + (point.nPositions != null ? row('持仓数', `${point.nPositions} 只`) : '')

@@ -2,16 +2,18 @@
  * 仓位满上 Top Up - 后端API Server
  */
 const express = require('express');
-const cors = require('cors');
+const { pool: authPool } = require('./src/auth/pool');
+const { createGate } = require('./src/auth/gate');
+const { mountAuth } = require('./src/auth/routes');
+const { verifyPassword } = require('./src/auth/password');
 const cron = require('node-cron');
 const path = require('path');
 const fs = require('fs');
-const { timingSafeEqual } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 
 // 本次进程的唯一标记（每进程一次）。用途：判断实例是否被重启过（部署/平台重启/OOM/休眠），
-// 见 /api/version 与启动日志；pid 会被复用，不能单独作为判据。
+// 见启动日志；pid 会被复用，不能单独作为判据。
 const BOOT_ID = randomBytes(6).toString('hex');
 
 // ========== 启动前种子数据检查 ==========
@@ -43,7 +45,9 @@ const dayjs = require('dayjs');
 const legacyScoringDisabled = process.env.DISABLE_LEGACY_SCORING === 'true';
 
 const app = express();
-app.use(cors());
+if (process.env.RENDER) app.set('trust proxy', 1);
+const authGate = createGate(authPool);
+app.use('/api', authGate);
 // 站点自抓 K 线默认停用（2026-12-10 起改由本机管线直传 POST /api/klines/upload）。
 // 三个原因：① codes 硬取自 stock_pool（约 200 只），覆盖不了 600 只选股池；
 // ② 靠 node-cron，Render 免费实例休眠即停，盘中/收盘时刻会整段错过；
@@ -54,65 +58,49 @@ app.use(cors());
 // 排障需要临时恢复自抓：设 KLINE_SYNC_LEGACY=1。
 const KLINE_SYNC_LEGACY = process.env.KLINE_SYNC_LEGACY === '1';
 
-// ========== 管理员密钥 ==========
-// 来源优先级：环境变量 ADMIN_SECRET → app_settings 表的 admin_secret 行。
-// 走库存储是为了不依赖 Render 后台配环境变量，也不把密钥写进代码（仓库是公开的）。
-// 该行由 POST /api/admin/claim-secret 首次写入，之后只能凭当前密钥更换；
-// /api/settings 的读写都会过滤掉这个键，避免密钥从公开接口漏出去。
-const ADMIN_SECRET_KEY = 'admin_secret';
-let adminSecretCache = null;
-
-async function getAdminSecretState() {
-  if (process.env.ADMIN_SECRET) return { state: 'ok', secret: process.env.ADMIN_SECRET };
-  try {
-    const row = await dbGet('SELECT value FROM app_settings WHERE key = ?', [ADMIN_SECRET_KEY]);
-    if (!row) return { state: 'missing' };
-    if (!row.value) throw new Error('管理员密钥为空');
-    return { state: 'ok', secret: String(row.value) };
-  } catch (error) {
-    console.error('[admin-secret] 从 app_settings 读取失败:', error.message);
-    return { state: 'error', error };
-  }
-}
-
-// 原有 K 线和手动任务接口保留缓存，认领和新写接口直接读取当前状态。
-async function getAdminSecret() {
-  if (process.env.ADMIN_SECRET) return process.env.ADMIN_SECRET;
-  if (adminSecretCache) return adminSecretCache;
-  const { secret } = await getAdminSecretState();
-  if (secret) setAdminSecretCache(secret);
-  return secret || null;
-}
-
-function setAdminSecretCache(v) {
-  adminSecretCache = v;
-}
-
-async function requireAdmin(req, res, next) {
-  const { state, secret } = await getAdminSecretState();
-  if (state === 'error') return res.status(503).json({ error: '管理员密钥读取失败' });
-  if (state === 'missing') return res.status(503).json({ error: '管理员密钥未配置' });
-  const expected = Buffer.from(secret);
-  const provided = Buffer.from(req.get('x-admin-secret') || '');
-  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
-    return res.status(401).json({ error: 'x-admin-secret 校验失败' });
-  }
-  return next();
-}
-
-// K 线直传的请求体可达数百 KB（250 根 × 8 只实测 370 KiB），默认 100 KiB 会直接 413。
-// 只给这一个路由放宽，并把鉴权提到解析之前：未配密钥直接拒绝，不让未鉴权的大请求进解析器。
+// 先鉴权再解析。仅 K 线直传允许 256 KiB，账号接口限制 8 KiB。
 const parseDefaultJson = express.json();
+const parseAuthJson = express.json({ limit: '8kb' });
 const parseKlineUploadJson = express.json({ limit: '256kb' });
-app.use(async (req, res, next) => {
-  if (req.method === 'POST' && /^\/api\/klines\/upload\/?$/i.test(req.path)) {
-    const secret = await getAdminSecret();
-    if (!secret) return res.status(503).json({ error: '管理员密钥未配置，K 线直传已拒绝' });
-    if (req.get('x-admin-secret') !== secret) return res.status(401).json({ error: 'x-admin-secret 校验失败' });
-    return parseKlineUploadJson(req, res, next);
-  }
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET') return next();
+  if (/^\/klines\/upload\/?$/i.test(req.path)) return parseKlineUploadJson(req, res, next);
+  if (/^\/(auth|admin\/users)\//i.test(req.path)) return parseAuthJson(req, res, next);
   return parseDefaultJson(req, res, next);
 });
+mountAuth(app, authPool);
+
+// 认证表随启动自动建表（migrations/001_auth.sql 幂等）：线上没有手工贴 SQL 的机会，
+// 缺表时 /api/health/db 会 503 使部署过不了健康检查。用咨询锁避免并发建表冲突。
+let authSchemaReady = null;
+function ensureAuthSchema() {
+  if (!authPool) return Promise.resolve();
+  if (!authSchemaReady) {
+    authSchemaReady = (async () => {
+      const client = await authPool.connect();
+      try {
+        await client.query('SELECT pg_advisory_lock(7805,2)');
+        const { rows: [t] } = await client.query("SELECT to_regclass('app_private.users') AS t");
+        if (!t.t) await client.query(fs.readFileSync(path.join(__dirname, 'migrations/001_auth.sql'), 'utf8'));
+      } finally {
+        await client.query('SELECT pg_advisory_unlock(7805,2)').catch(() => {});
+        client.release();
+      }
+    })().catch(err => { authSchemaReady = null; throw err; });
+  }
+  return authSchemaReady;
+}
+
+async function confirmAdmin(req, res, next) {
+  const { password, confirm } = req.body || {};
+  if (confirm !== true || typeof password !== 'string') return res.status(400).json({ error: '请确认并填写当前密码' });
+  const { rows: [account] } = await authPool.query(
+    "SELECT password_hash FROM app_private.users WHERE id=$1 AND role='admin' AND status='active'", [req.user.id]);
+  if (!account || !await verifyPassword(password, account.password_hash)) {
+    return res.status(403).json({ error: '当前密码不正确' });
+  }
+  next();
+}
 
 // ========== API 路由 ==========
 
@@ -263,10 +251,10 @@ app.get('/api/sync/progress', (req, res) => {
   res.write(`data: ${JSON.stringify({ type:'status', running: syncRunning, time: dayjs().format('HH:mm:ss') })}\n\n`);
   const onProgress = (data) => { res.write(`data: ${data}\n\n`); };
   syncEvents.on('progress', onProgress);
-  req.on('close', () => { syncEvents.removeListener('progress', onProgress); });
+  res.on('close', () => { syncEvents.removeListener('progress', onProgress); });
 });
 
-app.post('/api/sync', requireAdmin, async (req, res) => {
+app.post('/api/sync', async (req, res) => {
   // 如果上次同步超过15分钟还在running，强制重置（防止suspend导致死锁）
   if (syncRunning && syncStartTime > 0 && Date.now() - syncStartTime > 15 * 60 * 1000) {
     console.log('[sync] 检测到超时死锁，重置syncRunning');
@@ -435,7 +423,8 @@ function valuePlaceholders(rows, columns) {
   return rows.map(() => tuple).join(',');
 }
 
-app.post('/api/sync/step', requireAdmin, async (req, res) => {
+app.post('/api/sync/step', async (req, res) => {
+  if (!req.body?.step && req.query?.step) console.warn('[sync/step] 请改用 JSON body 传 step');
   const step = req.body?.step || req.query?.step;
   const batchSize = parseInt(req.body?.batchSize || req.query?.batchSize) || SYNC_BATCH_SIZE;
 
@@ -990,7 +979,7 @@ app.post('/api/sync/step', requireAdmin, async (req, res) => {
 });
 
 // 清理退市/无效股票：从所有相关表删除指定code
-app.post('/api/cleanup/remove-stocks', requireAdmin, async (req, res) => {
+app.post('/api/cleanup/remove-stocks', confirmAdmin, async (req, res) => {
   try {
     const codes = (req.body?.codes || []).map(c => String(c).replace(/^(sh|sz|bj)/, '')).filter(c => /^\d{6}$/.test(c));
     if (codes.length === 0) return res.status(400).json({ error: 'codes 必须是非空6位数字数组', given: req.body?.codes });
@@ -1406,12 +1395,23 @@ const defaultSettings = {
   topCount: 10, autoSync: true, syncTime: '15:30',
 };
 
+const settingKeys = new Set([...Object.keys(defaultSettings), 'total_capital']);
+
+function validSetting(key, value) {
+  if (!settingKeys.has(key)) return false;
+  if (key === 'autoSync') return typeof value === 'boolean';
+  if (key === 'syncTime') return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (key === 'topCount') return Number.isSafeInteger(value) && value > 0;
+  if (key === 'total_capital') return ['string', 'number'].includes(typeof value) && Number.isFinite(+value) && +value > 0;
+  return Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
 async function loadSettings() {
   try {
     const rows = await dbAll('SELECT key, value FROM app_settings');
     const saved = {};
     for (const r of rows) {
-      if (r.key === ADMIN_SECRET_KEY) continue;   // 管理员密钥不是用户设置，绝不能进返回体
+      if (!settingKeys.has(r.key)) continue;
       try { saved[r.key] = JSON.parse(r.value); } catch(e) { saved[r.key] = r.value; }
     }
     return { ...defaultSettings, ...saved };
@@ -1426,12 +1426,15 @@ async function saveSettingsToDB(settings) {
 let userSettings = { ...defaultSettings };
 
 app.get('/api/settings', (req, res) => res.json(userSettings));
-app.post('/api/settings', requireAdmin, async (req, res) => {
-  // 公开的 /api/settings 不接受管理员密钥键，否则任何人可绕过认领流程写入
-  const incoming = { ...(req.body || {}) };
-  delete incoming[ADMIN_SECRET_KEY];
-  userSettings = { ...defaultSettings, ...incoming };
-  await saveSettingsToDB(userSettings);
+app.post('/api/settings', async (req, res) => {
+  const incoming = req.body;
+  if (!incoming || Array.isArray(incoming) || !Object.keys(incoming).length ||
+      !Object.entries(incoming).every(([key, value]) => validSetting(key, value))) {
+    return res.status(400).json({ error: '未知设置项或值无效' });
+  }
+  // 仅持久化本次提交的键，避免本金和策略表单相互覆盖。
+  await saveSettingsToDB(incoming);
+  userSettings = { ...userSettings, ...incoming };
   setTimeout(async () => {
     try {
       console.log('[settings] 设置已变更，更新评分与信号...');
@@ -1443,24 +1446,11 @@ app.post('/api/settings', requireAdmin, async (req, res) => {
 });
 
 // 版本信息
-// uptime_sec / started_at / pid / boot_id 用于判断 Render 实例有没有真的休眠过：
-// 隔一段时间再请求一次，若 uptime_sec 比两次请求的时间差还小、或 boot_id 变了，
-// 说明进程被重启过。注意四种原因（部署 / 平台重启 / OOM / 闲置休眠）都会导致重置，
-// 要区分必须拿重置时刻去对 Render 控制台的 Events/Deploys 与 Logs，不能只看 HTTP 采样。
-// boot_id 每个进程只生成一次、并在启动日志里打印同一个值，比 pid 可靠（pid 会被复用）。
 app.get('/api/version', (req, res) => {
   let version = 'unknown';
   try { version = fs.readFileSync(path.join(__dirname, 'VERSION'), 'utf8').trim(); } catch(e) {}
   res.set('Cache-Control', 'no-store');
-  res.json({
-    version,
-    name: '仓位满上 TopUp',
-    build_time: new Date().toISOString(),
-    uptime_sec: Math.round(process.uptime()),
-    started_at: new Date(Date.now() - process.uptime() * 1000).toISOString(),
-    pid: process.pid,
-    boot_id: BOOT_ID
-  });
+  res.json({ version });
 });
 
 // ========== 数据库健康检查（Render healthCheckPath 专用） ==========
@@ -1468,8 +1458,6 @@ app.get('/api/version', (req, res) => {
 // 库挂了平台照样报健康（假绿）。这里真去查一次库：不通返回 503，Render 才能判定 unhealthy。
 // 5s 超时兜底：DB 半死（连接建得上、查询不返回）时不把探测请求挂死。
 app.get('/api/health/db', async (req, res) => {
-  const t0 = Date.now();
-  const dbKind = usePostgres ? 'postgres' : 'sqlite';
   res.set('Cache-Control', 'no-store');
   let timer = null;
   const timeout = new Promise((_, reject) => {
@@ -1480,9 +1468,13 @@ app.get('/api/health/db', async (req, res) => {
     await Promise.race([dbIsReady(), timeout]);
     const row = await Promise.race([dbGet('SELECT 1 AS ok'), timeout]);
     if (!row) throw new Error('db ping 返回空结果');
-    res.json({ ok: true, db: dbKind, latency_ms: Date.now() - t0, boot_id: BOOT_ID });
-  } catch (e) {
-    res.status(503).json({ ok: false, db: dbKind, error: e.message, latency_ms: Date.now() - t0, boot_id: BOOT_ID });
+    if (authPool) await Promise.race([
+      ensureAuthSchema().then(() => authPool.query('SELECT 1 FROM app_private.sessions s JOIN app_private.users u ON u.id=s.user_id LIMIT 0')),
+      timeout,
+    ]);
+    res.json({ ok: true });
+  } catch {
+    res.status(503).json({ ok: false });
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1783,7 +1775,7 @@ app.get('/api/datasource', async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/datasource', requireAdmin, async (req, res) => {
+app.post('/api/datasource', async (req, res) => {
   try { const { source } = req.body; const result = await ds.setSource(source); res.json({ ok: true, ...result }); }
   catch(e) { res.status(400).json({ error: e.message }); }
 });
@@ -1791,19 +1783,20 @@ app.post('/api/datasource', requireAdmin, async (req, res) => {
 // ========== 股票池管理 ==========
 app.get('/api/stock-pool', async (req, res) => {
   try {
+    if (req.machine) return res.json({ stocks: await dbAll('SELECT code FROM stock_pool WHERE in_pool = 1') });
     const stocks = await dbAll(`SELECT p.*, s.total_score, s.signal, s.quality_score, s.valuation_score, s.technical_score, k.close as current_price, k.pct_chg as today_pct, v.pe FROM stock_pool p LEFT JOIN stock_score s ON p.code = s.code AND s.trade_date = (SELECT MAX(trade_date) FROM stock_score) AND s.strategy='value' LEFT JOIN (SELECT code, close, pct_chg FROM daily_kline k1 WHERE trade_date = (SELECT MAX(trade_date) FROM daily_kline WHERE code=k1.code)) k ON p.code = k.code LEFT JOIN valuation v ON p.code = v.code AND v.trade_date = (SELECT MAX(trade_date) FROM valuation) WHERE p.in_pool = 1 ORDER BY p.pool_score DESC, p.is_manual DESC`);
     const stats = await dbGet(`SELECT COUNT(*) as total, SUM(is_manual) as manual FROM stock_pool WHERE in_pool=1`);
     res.json({ stocks, stats: { total: stats.total, manual: stats.manual || 0 } });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/stock-pool/refresh', requireAdmin, async (req, res) => {
+app.post('/api/stock-pool/refresh', async (req, res) => {
   try { const result = await stockPool.updateStockPool(200); res.json({ ok: true, ...result }); }
   catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 // 动态Universe更新（每月执行一次，或手动触发）
-app.post('/api/universe/refresh', requireAdmin, async (req, res) => {
+app.post('/api/universe/refresh', async (req, res) => {
   try {
     const result = await stockPool.updateUniverse();
     res.json({ ok: true, ...result });
@@ -1820,7 +1813,7 @@ app.get('/api/universe/stats', async (req, res) => {
 });
 
 // 批量上传Universe数据（本地脚本使用）
-app.post('/api/universe/upload-batch', requireAdmin, async (req, res) => {
+app.post('/api/universe/upload-batch', async (req, res) => {
   try {
     const { stocks } = req.body;
     if (!Array.isArray(stocks) || stocks.length === 0) {
@@ -1859,7 +1852,7 @@ app.post('/api/universe/upload-batch', requireAdmin, async (req, res) => {
 });
 
 // 重置Universe（清除in_universe标记，为批量上传做准备）
-app.post('/api/universe/reset', requireAdmin, async (req, res) => {
+app.post('/api/universe/reset', confirmAdmin, async (req, res) => {
   try {
     await dbRun(`UPDATE stock_universe SET in_universe=0`);
     res.json({ ok: true });
@@ -1982,7 +1975,7 @@ app.post('/api/klines/upload', async (req, res) => {
 // 字段映射：V→valuation_score  Q→quality_score  T→technical_score  M→fund_score
 //           G/F/L→各自新列      rating→signal（buy/watch/hold/sell 与前端一致）
 // 目的：旧版 value_score 引擎下线后，前端无需改造即可展示新打分。
-app.post('/api/scores/upload', requireAdmin, async (req, res) => {
+app.post('/api/scores/upload', async (req, res) => {
   try {
     const { trade_date, rows, strategy: strategyIn } = req.body || {};
     if (!trade_date) return res.status(400).json({ error: '缺少 trade_date' });
@@ -2052,82 +2045,7 @@ app.post('/api/scores/upload', requireAdmin, async (req, res) => {
   }
 });
 
-// ========== 管理员密钥首次认领 / 更换 ==========
-// 未认领时任何人可认领一次（窗口期极短：部署后立即由本机认领）；
-// 已认领后必须带正确 x-admin-secret 才能更换，防止被他人改写。
-// body: { secret: '至少32位随机串' }
-app.post('/api/admin/claim-secret', async (req, res) => {
-  try {
-    const secret = String((req.body || {}).secret || '').trim();
-    if (secret.length < 32) return res.status(400).json({ error: '密钥长度不足 32 位' });
-    const current = await getAdminSecret();
-    if (current) {
-      if (req.get('x-admin-secret') !== current) {
-        return res.status(403).json({ error: '管理员密钥已认领，更换需带当前 x-admin-secret' });
-      }
-      await dbBatch([{ sql: 'INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)', args: [ADMIN_SECRET_KEY, secret, dayjs().format('YYYY-MM-DD HH:mm:ss')] }]);
-      setAdminSecretCache(secret);
-      console.log(`[admin-secret] 已更换（来自 ${req.ip}）`);
-      return res.json({ ok: true, rotated: true });
-    }
-    await dbBatch([{ sql: 'INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)', args: [ADMIN_SECRET_KEY, secret, dayjs().format('YYYY-MM-DD HH:mm:ss')] }]);
-    setAdminSecretCache(secret);
-    console.log(`[admin-secret] ✅ 首次认领完成（来自 ${req.ip}）`);
-    res.json({ ok: true, claimed: true });
-  } catch (e) {
-    console.error('[admin-secret] 认领失败:', e.message);
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// ========== 清库（危险操作，仅限管理员） ==========
-// body: { secret, tables: ['stock_score', ...], dry_run: true }
-// 白名单表 + ADMIN_SECRET 校验；dry_run 只返回行数不执行删除。
-const RESETTABLES = [
-  'stock_score', 'daily_kline', 'technical_indicators', 'financial_indicator',
-  'valuation', 'fund_flow', 'sector_daily', 'north_hold', 'news_sentiment',
-  'stock_universe', 'stock_pool', 'sync_log', 'stock_info',
-];
-
-app.post('/api/admin/reset-data', async (req, res) => {
-  try {
-    const { secret, tables = [], dry_run = true } = req.body || {};
-    const expected = await getAdminSecret();
-    if (!expected) return res.status(503).json({ error: '服务端未配置管理员密钥，接口已禁用' });
-    if (secret !== expected) return res.status(403).json({ error: 'secret 不正确' });
-    if (!Array.isArray(tables) || tables.length === 0) return res.status(400).json({ error: 'tables 为空' });
-
-    const invalid = tables.filter(t => !RESETTABLES.includes(t));
-    if (invalid.length > 0) {
-      return res.status(400).json({ error: `不允许的表: ${invalid.join(', ')}`, allowed: RESETTABLES });
-    }
-
-    const counts = {};
-    for (const t of tables) {
-      const row = await dbGet(`SELECT COUNT(*) as c FROM ${t}`);
-      counts[t] = Number(row?.c || 0);
-    }
-
-    if (dry_run) {
-      return res.json({ ok: true, dry_run: true, would_delete: counts,
-        total: Object.values(counts).reduce((a, b) => a + b, 0) });
-    }
-
-    const deleted = {};
-    for (const t of tables) {
-      await dbRun(`DELETE FROM ${t}`);
-      deleted[t] = counts[t];
-    }
-    console.log(`[admin] 清库执行: ${JSON.stringify(deleted)}`);
-    res.json({ ok: true, dry_run: false, deleted,
-      total: Object.values(deleted).reduce((a, b) => a + b, 0) });
-  } catch (e) {
-    console.error('admin/reset-data error:', e.message);
-    res.status(500).json({ error: e.message });
-  }
-});
-
-app.post('/api/stock-pool/add', requireAdmin, async (req, res) => {
+app.post('/api/stock-pool/add', async (req, res) => {
   try {
     const { code, name } = req.body;
     if (!code) return res.status(400).json({ error: '缺少code' });
@@ -2158,7 +2076,7 @@ app.get('/api/portfolio', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/portfolio', requireAdmin, async (req, res) => {
+app.post('/api/portfolio', async (req, res) => {
   try {
     const { code, name, buy_price, shares, buy_date, strategy = 'value' } = req.body;
     if (!code || !buy_price || !shares) return res.status(400).json({ error: '缺少必填字段' });
@@ -2172,7 +2090,7 @@ app.post('/api/portfolio', requireAdmin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/api/portfolio/:code', requireAdmin, async (req, res) => {
+app.delete('/api/portfolio/:code', async (req, res) => {
   try { await dbRun(`UPDATE portfolio SET status='closed' WHERE code=?`, [req.params.code]); res.json({ success: true }); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -2553,7 +2471,7 @@ app.get('/api/paper/ashare', async (req, res) => {
     metrics, pending,
     positions, trades: recentTrades,
     benchmarks: Array.isArray(state?.benchmarks) ? state.benchmarks.slice(-1)[0] ?? null : null,
-    report: report?.slice(0, 60000) ?? null,
+    report: req.user.role === 'admin' ? report?.slice(0, 60000) ?? null : null,
     notice: available ? null : '暂无 A 股模拟盘产物。请检查 PAPER_ASHARE_DIR。',
   });
 });
@@ -2573,7 +2491,7 @@ app.get('/api/paper/crypto', async (req, res) => {
   const dir = process.env.PAPER_CRYPTO_DIR;
   const [brief, ledger] = await Promise.all([
     loadCryptoBrief(),
-    dir ? readPaperLedger(dir) : null,
+    dir && req.user.role === 'admin' ? readPaperLedger(dir) : null,
   ]);
   const summary = brief?.summary ?? brief;
   const performance = brief?.performance ?? summary?.performance ?? {};
@@ -2628,7 +2546,7 @@ app.get('/api/paper/crypto', async (req, res) => {
       navIndex: paperNumber(brief.account.nav_index),
       note: paperText(brief.account.note),
     } : null,
-    report: report?.slice(0, 60000) ?? null,
+    report: req.user.role === 'admin' ? report?.slice(0, 60000) ?? null : null,
     notice: publicAvailable ? null : localAvailable ? '公开简报暂不可用，显示本地账本。' : '暂无可读取的加密模拟盘简报或本地账本。',
   });
 });
@@ -2705,7 +2623,7 @@ function runPython(script, args) {
   return new Promise((resolve, reject) => {
     const child = spawn(pythonBin, [path.join(engineDir, script), ...args], {
       cwd: path.dirname(engineDir),
-      env: { ...process.env, TZ: jobTimezone },
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, TZ: jobTimezone },
       stdio: ['ignore', 'inherit', 'inherit'],
       timeout: 45 * 60 * 1000,
       killSignal: 'SIGKILL',
@@ -2786,19 +2704,12 @@ app.get('/api/ops/status', async (req, res) => {
 app.get('/api/jobs', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({
-    manualRunAvailable: Boolean(await getAdminSecret()),
+    manualRunAvailable: true,
     jobs: Array.from(jobs.values(), ({ state }) => state),
   });
 });
 
 app.post('/api/jobs/:name/run', async (req, res) => {
-  const secret = await getAdminSecret();
-  if (!secret) return res.status(503).json({ error: '服务端未配置管理员密钥' });
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const provided = Buffer.from(req.get('Authorization') || '');
-  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
-    return res.status(403).json({ error: '管理员密钥不正确' });
-  }
   const job = jobs.get(req.params.name);
   if (!job) return res.status(404).json({ error: '任务不存在' });
   if (!job.state.enabled) return res.status(409).json({ error: job.state.requirements.join('；') });
@@ -2947,6 +2858,10 @@ async function runAutoSync(mode = 'incremental') {
   }
 }
 
+module.exports = app;
+if (require.main === module) startServer();
+
+function startServer() {
 // 周一凌晨00:30(北京时间)更新股票池 = UTC周日16:30
 cron.schedule('30 16 * * 0', async () => {
   console.log('[cron] 周一00:30(北京时间)，开始更新股票池...');
@@ -3013,11 +2928,12 @@ app.listen(PORT, '0.0.0.0', async () => {
   console.log('  API地址: http://0.0.0.0:' + PORT);
   console.log('  时间: ' + dayjs().format('YYYY-MM-DD HH:mm:ss'));
   console.log('  数据库: ' + (usePostgres ? 'Supabase/PostgreSQL' : (useTurso ? 'Turso云数据库' : '本地SQLite')));
-  console.log('  boot_id: ' + BOOT_ID + '  (与 /api/version 的 boot_id 对齐，用于判定实例是否重启过)');
+  console.log('  boot_id: ' + BOOT_ID);
   console.log('═══════════════════════════════════════');
   
   scheduleJobs();
   try { await dbIsReady(); } catch(e) { console.log('[init] 数据库初始化等待失败:', e.message); }
+  try { await ensureAuthSchema(); console.log('[init] 认证表就绪'); } catch(e) { console.log('[init] 认证表初始化失败:', e.message); }
 
   try { await ds.waitReady(); console.log(`[init] 📡 数据源: ${ds.getSource().label} (${ds.getSource().name})`); } catch(e) { console.log('[init] 数据源初始化失败:', e.message); }
 
@@ -3082,3 +2998,4 @@ app.listen(PORT, '0.0.0.0', async () => {
     } catch(e) { console.log('[init] 行情/评分更新跳过(可能API受限):', e.message); }
   })();
 });// v1.6.9 build trigger
+}

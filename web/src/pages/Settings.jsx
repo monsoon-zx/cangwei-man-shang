@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Card, Typography, Row, Col, Slider, Switch, Button, Space, Form, Select, Input, InputNumber,
+  Card, Typography, Row, Col, Slider, Switch, Button, Space, Form, Select, InputNumber,
   message, Divider, Tag, Statistic, Table, Alert, Descriptions, Progress, Modal, List,
   Tooltip, Spin, Popconfirm,
 } from 'antd';
@@ -9,18 +9,69 @@ import {
   CheckCircleOutlined, LoadingOutlined, CloseCircleOutlined, SyncOutlined,
   GlobalOutlined, ApiOutlined, ControlOutlined, HistoryOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
-import { getAdminSecret, setAdminSecret, clearAdminSecret } from '../api';
+import api, { getSettings, saveSettings, users } from '../api';
+import { useAuth, copyText } from '../auth';
 
 const { Title, Text } = Typography;
 
-async function readWriteResponse(r) {
-  if (r.ok) return r.json();
-  const data = await r.json().catch(() => null);
-  if (r.status === 401 || r.status === 503) {
-    const hint = '需要管理员密钥：请在页面顶部填写后重试';
-    throw new Error(data?.error ? `${hint}（${data.error}）` : hint);
+function UserManagement() {
+  const { user, refresh } = useAuth();
+  const [rows, setRows] = useState([]);
+  const [temporary, setTemporary] = useState(null);
+  const load = () => users.list().then(setRows).catch(e => message.error(e.response?.data?.error || '加载用户失败'));
+  useEffect(() => { load(); }, []);
+
+  async function update(row, action, value) {
+    try {
+      const result = await users[action](row.id, value);
+      if (action === 'reset') setTemporary({ ...result, email: row.email, self: row.id === user.id });
+      else message.success('操作成功');
+      if (row.id !== user.id) await load();
+      else if (action !== 'reset') await refresh();
+    } catch (e) { message.error(e.response?.data?.error || '操作失败'); }
   }
-  throw new Error(data?.error || `请求失败（HTTP ${r.status}）`);
+
+  function dismiss() {
+    setTemporary(null);
+    if (temporary?.self) refresh().catch(() => window.location.reload());
+  }
+
+  const time = value => value ? new Date(value).toLocaleString('zh-CN') : '—';
+  const columns = [
+    { title: '邮箱', dataIndex: 'email' },
+    { title: '角色', dataIndex: 'role', render: (role, row) =>
+      <Select value={role} style={{ width: 100 }} onChange={value => update(row, 'role', value)}
+        options={[{ value: 'user', label: '普通用户' }, { value: 'admin', label: '管理员' }]} /> },
+    { title: '状态', dataIndex: 'status', render: (status, row) => <>
+      <Tag color={status === 'active' ? 'green' : 'red'}>{status === 'active' ? '启用' : '禁用'}</Tag>
+      {row.must_change_password && <Tag>待改密</Tag>}</> },
+    { title: '注册时间', dataIndex: 'created_at', render: time },
+    { title: '最近登录', dataIndex: 'last_login_at', render: time },
+    { title: '操作', render: (_, row) => {
+      const active = row.status === 'active';
+      return <Space size={4}>
+        <Popconfirm title={active ? '确认禁用账号并撤销会话？' : '确认启用账号？'}
+          onConfirm={() => update(row, 'status', active ? 'disabled' : 'active')}>
+          <Button size="small">{active ? '禁用' : '启用'}</Button>
+        </Popconfirm>
+        <Popconfirm title={`确认重置 ${row.email} 的密码并撤销全部会话？`} onConfirm={() => update(row, 'reset')}>
+          <Button size="small">重置密码</Button>
+        </Popconfirm>
+        <Popconfirm title={`确认永久删除 ${row.email}？`} onConfirm={() => update(row, 'remove')}>
+          <Button size="small" danger>删除</Button>
+        </Popconfirm>
+      </Space>;
+    } },
+  ];
+  return <Card title="用户管理" style={{ marginTop: 20 }}>
+    <Table rowKey="id" size="small" columns={columns} dataSource={rows} scroll={{ x: 960 }} />
+    {temporary && <Modal open title="临时密码仅显示一次" onCancel={dismiss} maskClosable={false}
+      footer={<Button type="primary" onClick={dismiss}>我已保存</Button>}>
+      <p>请私下交给 {temporary.email}，下次登录必须设置新密码。</p>
+      <Space><Text code>{temporary.temporaryPassword}</Text>
+        <Button onClick={() => copyText(temporary.temporaryPassword)}>复制</Button></Space>
+    </Modal>}
+  </Card>;
 }
 
 const stageMeta = {
@@ -37,7 +88,7 @@ const stageMeta = {
 
 export default function Settings() {
   const [form] = Form.useForm();
-  const [adminSecret, setSecret] = useState(getAdminSecret);
+  const { user, refresh } = useAuth();
   const [syncing, setSyncing] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0);
@@ -57,26 +108,7 @@ export default function Settings() {
 
   useEffect(() => {
     // 从API加载设置（服务端持久化的）
-    fetch('/api/settings').then(r => r.json()).then(s => {
-      form.setFieldsValue({
-        valWeight: 35, qualWeight: 35, techWeight: 30,
-        newEconBonus: 5, oldPenalty: 8,
-        buyThreshold: 75, watchThreshold: 65, sellThreshold: 50,
-        stopLoss: 15, takeProfit: 40,
-        topCount: 10, autoSync: true, syncTime: '15:30',
-        ...s,
-      });
-    }).catch(() => {
-      const saved = JSON.parse(localStorage.getItem('cwms_settings') || '{}');
-      form.setFieldsValue({
-        valWeight: 35, qualWeight: 35, techWeight: 30,
-        newEconBonus: 5, oldPenalty: 8,
-        buyThreshold: 75, watchThreshold: 65, sellThreshold: 50,
-        stopLoss: 15, takeProfit: 40,
-        topCount: 10, autoSync: true, syncTime: '15:30',
-        ...saved,
-      });
-    });
+    getSettings().then(values => form.setFieldsValue(values)).catch(() => message.error('读取设置失败'));
     loadStats();
     loadDataSource();
     fetch('/api/version').then(r => r.json()).then(v => setVersion(v.version)).catch(() => {});
@@ -86,18 +118,10 @@ export default function Settings() {
     };
   }, []);
 
-  const handleSecretChange = (value) => {
-    if (value) setAdminSecret(value);
-    else clearAdminSecret();
-    const saved = getAdminSecret();
-    setSecret(saved);
-    if (saved !== value) message.error('无法更新管理员密钥，请检查浏览器会话存储权限');
-  };
-
   const loadDataSource = async () => {
     setDsLoading(true);
     try {
-      const r = await fetch('/api/datasource').then(r => r.json());
+      const r = await api.get('/datasource').then(r => r.data);
       setDsStatus(r);
       setSelectedDs(r.current || 'auto');
     } catch(e) {}
@@ -106,11 +130,7 @@ export default function Settings() {
 
   const handleSwitchDs = async (value) => {
     try {
-      const r = await fetch('/api/datasource', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-secret': getAdminSecret() },
-        body: JSON.stringify({ source: value }),
-      }).then(readWriteResponse);
+      const { data: r } = await api.post('/datasource', { source: value });
       if (r.ok) {
         message.success(`已切换到 ${r.label}`);
         setSelectedDs(value);
@@ -118,12 +138,12 @@ export default function Settings() {
       } else {
         message.error(r.error || '切换失败');
       }
-    } catch(e) { message.error(e.message); }
+    } catch(e) { message.error(e.response?.data?.error || e.message); }
   };
 
   const loadStats = async () => {
     try {
-      const res = await fetch('/api/db/stats').then(r => r.json());
+      const res = await api.get('/db/stats').then(r => r.data);
       setDbStats(res);
     } catch(e) {}
   };
@@ -168,9 +188,10 @@ export default function Settings() {
       } catch(e) {}
     };
 
-    es.onerror = () => {
+    es.onerror = async () => {
       es.close();
       esRef.current = null;
+      if ((await refresh().catch(() => null))?.role !== 'admin') return;
       // 指数退避重连（最多5次）
       if (reconnectAttemptsRef.current < 5 && syncing) {
         const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 10000);
@@ -198,17 +219,13 @@ export default function Settings() {
     addLog('init', mode === 'full' ? '触发全量同步（拉取3年历史K线，预计5-10分钟）...' : '触发增量同步...');
 
     try {
-      const startRes = await fetch('/api/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-secret': getAdminSecret() },
-        body: JSON.stringify({ mode }),
-      }).then(readWriteResponse);
+      const { data: startRes } = await api.post('/sync', { mode });
       if (startRes.status === 'running') {
         addLog('init', '同步已在进行中，连接进度...', 'warn');
       }
       connectSSE();
     } catch(e) {
-      message.error(e.message);
+      message.error(e.response?.data?.error || e.message);
       setSyncError(e.message);
       addLog('error', '启动失败: ' + e.message, 'error');
       setSyncing(false);
@@ -225,19 +242,14 @@ export default function Settings() {
     setSaving(true);
     try {
       const values = form.getFieldsValue();
-      const res = await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-secret': getAdminSecret() },
-        body: JSON.stringify(values),
-      }).then(readWriteResponse);
+      const res = await saveSettings(values);
       if (res.ok) {
-        localStorage.setItem('cwms_settings', JSON.stringify(values));
         message.success('设置已保存，系统正在使用新参数重新评分...');
       } else {
         message.error('保存失败');
       }
     } catch(e) {
-      message.error(e.message);
+      message.error(e.response?.data?.error || e.message);
     } finally { setSaving(false); }
   };
 
@@ -249,20 +261,6 @@ export default function Settings() {
         <Title level={4} style={{ margin: 0, fontWeight: 700 }}><ControlOutlined style={{color:'var(--accent)',marginRight:6}}/>策略配置</Title>
         <Text type="secondary" style={{ fontSize: 12 }}>调整评分权重、信号阈值、同步设置（保存后自动重新计算评分）</Text>
       </div>
-
-      <Space wrap style={{ marginBottom: 16 }}>
-        <Text>管理员密钥（写接口鉴权，仅保存在当前浏览器会话）</Text>
-        <Input.Password
-          aria-label="管理员密钥"
-          style={{ width: 320 }}
-          autoComplete="off"
-          visibilityToggle={false}
-          value={adminSecret}
-          onChange={e => handleSecretChange(e.target.value)}
-        />
-        <Button onClick={() => handleSecretChange('')}>清除</Button>
-        {adminSecret && <Tag color="green">已设置</Tag>}
-      </Space>
 
       <Row gutter={[16,16]}>
         <Col span={12}>
@@ -448,6 +446,8 @@ export default function Settings() {
           保存设置并重新评分
         </Button>
       </div>
+
+      {user?.role === 'admin' && <UserManagement />}
 
       {/* 同步进度弹窗 - 支持后台运行 */}
       <Modal

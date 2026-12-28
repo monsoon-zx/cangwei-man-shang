@@ -4,24 +4,26 @@
  * 解决Render 50秒超时+免费版休眠问题
  */
 const https = require('https');
+const machine = require('./machine');
 const http = require('http');
 
 const BASE = process.env.BASE_URL || 'https://topupup.onrender.com';
+const headers = machine.headers(BASE);
 const BATCH_SIZE = 15; // 每批评15只，约30-40秒
 const DELAY_MS = 800;  // 批间延时
 
 function postStep(step, extra = {}) {
   return new Promise((resolve, reject) => {
-    const body = new URLSearchParams({ step, batchSize: BATCH_SIZE, ...extra }).toString();
-    const url = new URL(BASE + '/api/sync/step?' + body);
+    const url = new URL(BASE + '/api/sync/step');
     const client = url.protocol === 'https:' ? https : http;
     const req = client.request({
       hostname: url.hostname,
       port: url.port || (url.protocol === 'https:' ? 443 : 80),
-      path: url.pathname + url.search,
-      method: 'POST',
+      path: url.pathname,
+      method: 'POST', headers,
       timeout: 55000,
     }, (res) => {
+      machine.checkStatus(res.statusCode);
       let data = '';
       res.on('data', c => data += c);
       res.on('end', () => {
@@ -31,7 +33,7 @@ function postStep(step, extra = {}) {
     });
     req.on('error', reject);
     req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
-    req.end();
+    req.end(JSON.stringify({ step, batchSize: BATCH_SIZE, ...extra }));
   });
 }
 

@@ -47,7 +47,7 @@ export default function StockDetail() {
 
   useEffect(() => {
     setLoading(true);
-    getStockDetail(code).then(d => { setData(d); setLoading(false); });
+    getStockDetail(code).then(setData).catch(() => setData(null)).finally(() => setLoading(false));
   }, [code]);
 
   if (loading) return <div style={{ textAlign: 'center', padding: 120 }}><Spin size="large" /></div>;

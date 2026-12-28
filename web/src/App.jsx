@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Layout, Menu, Typography, Badge, Space, Result, Button, Drawer } from 'antd';
+import { Layout, Menu, Typography, Badge, Space, Drawer } from 'antd';
 import {
   DashboardOutlined,
   ThunderboltOutlined,
@@ -15,7 +15,7 @@ import {
   ScheduleOutlined,
 } from '@ant-design/icons';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { AuthProvider, UserBadge, useAuth } from './auth';
+import { AuthProvider, AuthGate, UserBadge, useAuth } from './auth';
 import { useIsMobile } from './utils/useIsMobile';
 import { getOpsStatus } from './api';
 import Dashboard from './pages/Dashboard';
@@ -136,25 +136,6 @@ function SidebarContent({ collapsed, onCollapse, onNavigate, currentPath, menuIt
   );
 }
 
-// 403 无权限提示页
-function RequireAdmin({ children }) {
-  const { user } = useAuth();
-  if (!user) return null;
-  if (user.role !== 'admin') {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>
-        <Result
-          status="403"
-          title="403"
-          subTitle={`抱歉，${user.username}，您没有访问【策略配置】模块的权限，请联系管理员开通。`}
-          extra={<Button type="primary" onClick={() => window.history.back()}>返回上一页</Button>}
-        />
-      </div>
-    );
-  }
-  return children;
-}
-
 // 侧边栏「任务中心」的状态灯：让定时任务是否正常一眼可见，不用点进页面。
 // 只做粗粒度判断（正常/需留意/异常/上报过期），细节在任务中心页里看。
 // 5 分钟拉一次即可——状态本身由本机每 20 分钟上报，且 CDN 还有 5 分钟缓存。
@@ -187,6 +168,11 @@ function useOpsHealth() {
   return health;
 }
 
+function JobsLabel() {
+  const ops = useOpsHealth();
+  return <Space size={6}>任务中心{ops?.overall && <Badge status={OPS_BADGE[ops.overall] || 'default'} />}</Space>;
+}
+
 function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -199,8 +185,6 @@ function AppShell() {
   useEffect(() => {
     if (isMobile) setCollapsed(false);
   }, [isMobile]);
-
-  const ops = useOpsHealth();
 
   // 侧边栏版本号改为读后端 /api/version（原来硬编码 v1.6.0，早就和实际版本脱节了）
   const [appVersion, setAppVersion] = useState('');
@@ -234,26 +218,23 @@ function AppShell() {
     {
       key: '/jobs',
       icon: <ScheduleOutlined />,
-      // label 用了 JSX（带状态灯），所以另外给 title 供页头标题使用
-      title: '任务中心',
-      label: (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          任务中心
-          {ops?.overall && <Badge status={OPS_BADGE[ops.overall] || 'default'} />}
-        </span>
-      ),
+      title: '任务中心', adminOnly: true, label: <JobsLabel />,
     },
     { key: '/settings', icon: <ControlOutlined />, label: '策略配置', adminOnly: true },
   ];
 
   const menuItems = allMenuItems.filter(item => !item.adminOnly || user?.role === 'admin');
-  const currentPath = location.pathname.replace(/\/+$/, '') || '/';
+  const currentPath = location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
 
   const getPageTitle = () => {
     const item = allMenuItems.flatMap(i => i.children || i).find(i => i.key === currentPath);
     return item?.title || item?.label || (currentPath.startsWith('/stock/') ? '个股详情' : '');
   };
 
+  const gate = (page, admin = false) => {
+    if (!user || (admin && user.role !== 'admin')) return <AuthGate title={getPageTitle()} />;
+    return page;
+  };
   const currentTime = new Date();
 
   // 移动端路由切换时自动关闭菜单
@@ -353,25 +334,28 @@ function AppShell() {
             <UserBadge />
           </Space>
         </Header>
+        {!user && <div className="guest-bar">
+          访客浏览模式：仅开放 <b>市场总览</b>。登录后可查看完整信号、个股详情、模拟盘与策略结果。
+        </div>}
         <Content style={{
           padding: isMobile ? '12px 12px 24px' : '20px 24px',
           minHeight: isMobile ? 'calc(100vh - 48px)' : 'calc(100vh - 56px)',
         }}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
-            <Route path="/signals" element={<Signals />} />
-            <Route path="/signals/paper" element={<PaperPanel key="ashare" market="ashare" />} />
-            <Route path="/crypto/paper" element={<PaperPanel key="crypto" market="crypto" />} />
-            <Route path="/crypto/options" element={<Options />} />
-            <Route path="/crypto/options/paper" element={<OptionsPaper />} />
+            <Route path="/signals" element={gate(<Signals />)} />
+            <Route path="/signals/paper" element={gate(<PaperPanel key="ashare" market="ashare" />)} />
+            <Route path="/crypto/paper" element={gate(<PaperPanel key="crypto" market="crypto" />)} />
+            <Route path="/crypto/options" element={gate(<Options />)} />
+            <Route path="/crypto/options/paper" element={gate(<OptionsPaper />)} />
             <Route path="/crypto" element={<Navigate to="/crypto/paper" replace />} />
             <Route path="/paper" element={<LegacyPaperRedirect />} />
             <Route path="/paper/:market" element={<LegacyPaperRedirect />} />
             <Route path="/options" element={<Navigate to="/crypto/options" replace />} />
-            <Route path="/jobs" element={<Jobs />} />
-            <Route path="/stock/:code" element={<StockDetail />} />
-            <Route path="/holdings" element={<Holdings />} />
-            <Route path="/settings" element={<RequireAdmin><Settings /></RequireAdmin>} />
+            <Route path="/jobs" element={gate(<Jobs />, true)} />
+            <Route path="/stock/:code" element={gate(<StockDetail />)} />
+            <Route path="/holdings" element={gate(<Holdings />, true)} />
+            <Route path="/settings" element={gate(<Settings />, true)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Content>
@@ -382,7 +366,7 @@ function AppShell() {
 
 export default function App() {
   return (
-    <AuthProvider>
+    <AuthProvider logo={<PixelLogo size={34} />}>
       <AppShell />
     </AuthProvider>
   );

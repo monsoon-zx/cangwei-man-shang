@@ -2,14 +2,14 @@
  * 本地批量拉取股票池财务数据（东方财富datacenter API），上传到Render DB
  * 复用 src/data/finance.js 的 getFinancialData
  */
-const axios = require('axios');
 const { getFinancialData } = require('../src/data/finance');
 
 const SERVER = process.argv[2] || 'https://topupup.onrender.com';
+const site = require('./machine').client(SERVER);
 const BATCH = 20;  // 拉取批大小
 
 async function getPoolCodes() {
-  const res = await axios.get(`${SERVER}/api/stocks`, {
+  const res = await site.get('/api/stocks', {
     params: { pageSize: 300, page: 1 },
     timeout: 25000,
   });
@@ -24,15 +24,11 @@ async function uploadFinance(records) {
     let ok = false, retries = 0;
     while (!ok && retries < 3) {
       try {
-        const headers = { 'Content-Type': 'application/json' };
-        const adminSecret = process.env.TOPUP_ADMIN_SECRET || '';
-        if (adminSecret) headers['x-admin-secret'] = adminSecret;
-        const res = await axios.post(`${SERVER}/api/sync/step`, {
+        const res = await site.post('/api/sync/step', {
           step: 'finance-upload',
           records: batch,
         }, {
           timeout: 30000,
-          headers,
         });
         if (res.data.error) throw new Error(res.data.error);
         totalWritten += res.data.written || batch.length;

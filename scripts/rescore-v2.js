@@ -4,8 +4,10 @@
  * 关键：每批之间间隔很短(300ms)，用version ping保持活跃
  */
 const https = require('https');
+const machine = require('./machine');
 
 const BASE = 'https://topupup.onrender.com';
+const headers = machine.headers(BASE);
 const BATCH_SIZE = 8;
 
 function request(path, method = 'GET', body = null, timeout = 55000) {
@@ -15,12 +17,13 @@ function request(path, method = 'GET', body = null, timeout = 55000) {
     const opts = {
       hostname: url.hostname,
       port: 443,
-      path: url.pathname + url.search,
+      path: url.pathname,
       method,
       timeout,
-      headers: { 'Connection': 'close' }
+      headers: method === 'POST' ? headers : {}
     };
     const req = client.request(opts, (res) => {
+      machine.checkStatus(res.statusCode);
       let data = '';
       res.on('data', c => data += c);
       res.on('end', () => {
@@ -30,8 +33,7 @@ function request(path, method = 'GET', body = null, timeout = 55000) {
     });
     req.on('error', reject);
     req.on('timeout', () => { req.destroy(new Error('ETIMEDOUT')); });
-    if (body) req.write(body);
-    req.end();
+    req.end(method === 'POST' ? body || JSON.stringify(Object.fromEntries(url.searchParams)) : undefined);
   });
 }
 

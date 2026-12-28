@@ -9,6 +9,7 @@ const axios = require('axios');
 const iconv = require('iconv-lite');
 
 const SERVER = process.argv[2] || 'https://topupup.onrender.com';
+const site = require('./machine').client(SERVER);
 const BATCH = 40;  // 腾讯每批最多约50只
 // v1.12.11 起 valuation-upload 必须带 trade_date（缺了 400）、/api/sync/step 需 x-admin-secret
 const TODAY = (() => {
@@ -41,7 +42,7 @@ function toTencentCode(code) {
 }
 
 async function getPoolCodes() {
-  const res = await axios.get(`${SERVER}/api/stocks`, {
+  const res = await site.get('/api/stocks', {
     params: { pageSize: 300, page: 1 },
     timeout: 25000,
   });
@@ -95,10 +96,7 @@ async function uploadValuation(records) {
   for (let i = 0; i < records.length; i += UP_BATCH) {
     const batch = records.slice(i, i + UP_BATCH);
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      const adminSecret = process.env.TOPUP_ADMIN_SECRET || '';
-      if (adminSecret) headers['x-admin-secret'] = adminSecret;
-      const res = await axios.post(`${SERVER}/api/sync/step`, {
+      const res = await site.post('/api/sync/step', {
         step: 'valuation-upload',
         records: batch.map(r => ({
           code: r.code,
@@ -112,7 +110,6 @@ async function uploadValuation(records) {
         })),
       }, {
         timeout: 30000,
-        headers,
       });
       totalWritten += res.data.written || batch.length;
       if ((i / UP_BATCH) % 2 === 0) {

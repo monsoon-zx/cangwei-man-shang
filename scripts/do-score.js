@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 const https = require('https');
+const machine = require('./machine');
 
+const BASE = 'https://topupup.onrender.com';
+const headers = machine.headers(BASE);
 function req(path, method='GET', timeout=55000) {
   return new Promise((resolve, reject) => {
-    const url = new URL('https://topupup.onrender.com' + path);
-    const r = https.request({ hostname: url.hostname, port:443, path: url.pathname+url.search, method, timeout, headers:{'Connection':'close'} }, res => {
+    const url = new URL(BASE + path);
+    const r = https.request({ hostname: url.hostname, port:443, path: url.pathname, method, timeout, headers: method === 'POST' ? headers : {} }, res => {
+      machine.checkStatus(res.statusCode);
       let d=''; res.on('data',c=>d+=c); res.on('end',()=>{ try{resolve(JSON.parse(d));}catch(e){resolve({_e:d.slice(0,200)});} });
     });
-    r.on('error', reject); r.on('timeout',()=>r.destroy(new Error('timeout'))); r.end();
+    r.on('error', reject); r.on('timeout',()=>r.destroy(new Error('timeout'))); r.end(method === 'POST' ? JSON.stringify(Object.fromEntries(url.searchParams)) : undefined);
   });
 }
 

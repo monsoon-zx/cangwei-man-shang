@@ -180,9 +180,26 @@ def trading_day_status(now):
     return False, True, f"上证指数行情停在 {qd}，今日未开盘"
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def site_open(req, timeout):
+    secret = os.environ.get("TOPUP_ADMIN_SECRET")
+    if secret and req.full_url.startswith("https://topupup.onrender.com/api/") and req.selector != "/api/version":
+        req.add_unredirected_header("x-admin-secret", secret)
+    try:
+        return urllib.request.build_opener(NoRedirect).open(req, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise SystemExit("机器认证失败，请检查 TOPUP_ADMIN_SECRET") from exc
+        raise
+
+
 def http_json(url, timeout=120):
     req = urllib.request.Request(url, headers={"User-Agent": "monitor"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with site_open(req, timeout=timeout) as r:
         return r.status, json.loads(r.read().decode())
 
 
@@ -208,16 +225,13 @@ def fetch_health():
 def post_json(path, payload, timeout=120):
     # v1.12.11 起 /api/sync/step 等写接口要求 x-admin-secret（缺头 → 401）
     headers = {"Content-Type": "application/json", "User-Agent": "monitor-autosync"}
-    secret = os.environ.get("TOPUP_ADMIN_SECRET", "")
-    if secret:
-        headers["x-admin-secret"] = secret
     req = urllib.request.Request(
         BASE_URL.rstrip("/") + path,
         data=json.dumps(payload).encode("utf-8"),
         headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with site_open(req, timeout=timeout) as r:
         return r.status, json.loads(r.read().decode())
 
 

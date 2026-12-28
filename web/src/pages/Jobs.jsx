@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Card, Collapse, Empty, Input, Space, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Button, Card, Collapse, Empty, Space, Tag, Tooltip, Typography, message } from 'antd';
 import { getJobs, getOpsStatus, runJob } from '../api';
 
 const { Text, Title } = Typography;
@@ -206,7 +206,6 @@ function OpsStatusCard() {
 function RenderJobsCard() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [secret, setSecret] = useState('');
   const [starting, setStarting] = useState(null);
 
   useEffect(() => {
@@ -228,13 +227,12 @@ function RenderJobsCard() {
   async function start(name) {
     setStarting(name);
     try {
-      const job = await runJob(name, secret);
+      const job = await runJob(name);
       setData(current => ({ ...current, jobs: current.jobs.map(item => item.name === name ? job : item) }));
       message.success('任务已启动');
     } catch (e) {
       message.error(e.response?.data?.error || '启动失败，请重试。');
     } finally {
-      setSecret('');
       setStarting(null);
     }
   }
@@ -247,16 +245,12 @@ function RenderJobsCard() {
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Alert type="info" showIcon message="这些是站点侧的调度记录。打分/账本/加密的实际执行已迁到本机 launchd，这里的「运行」按钮不会真正跑引擎。"
         style={{ fontSize: 12 }} />
-      {data.manualRunAvailable
-        ? <Input.Password aria-label="管理员密钥" placeholder="手动运行所需的管理员密钥" autoComplete="off"
-          value={secret} onChange={event => setSecret(event.target.value)} />
-        : null}
       {data.jobs.map(job => {
         const [color, label] = JOB_STATUS[job.status] || ['default', job.status];
         return (
           <Card key={job.name} size="small" title={<Space wrap>{job.label}<Tag color={color}>{label}</Tag></Space>}
             extra={<Button size="small" loading={starting === job.name} onClick={() => start(job.name)}
-              disabled={!data.manualRunAvailable || !secret || !job.enabled || job.status === 'running' || starting !== null}>运行</Button>}>
+              disabled={!data.manualRunAvailable || !job.enabled || job.status === 'running' || starting !== null}>运行</Button>}>
             <Space direction="vertical" size={2} style={{ width: '100%' }}>
               <Text type="secondary" style={{ fontSize: 12 }}>{job.timezone}</Text>
               {job.requirements.length > 0 && <Text style={{ fontSize: 12 }}>{job.requirements.join('；')}</Text>}
