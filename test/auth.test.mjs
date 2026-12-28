@@ -208,11 +208,13 @@ test('登录失败仅内存计数，连续五次锁定，IP 三十次限流', as
   await assert.rejects(login(req), { status: 429 });
 });
 
-test('临时密码只能用一次，强制换密在同一事务撤销旧会话、签发新会话', async () => {
+test('临时密码可重复登录，强制换密后失效并在同一事务撤销旧会话、签发新会话', async () => {
   const user = { id: 'id', role: 'user', email: 'test@a.cn', must_change_password: true };
   const password = temporaryPassword();
   let hash = await hashPassword(password);
-  let sid, currentCookie;
+  let currentCookie;
+  const sessions = new Set();
+  const mustChange = [];
   const events = [];
   const db = {
     connect: async () => db, release() {},
@@ -220,23 +222,25 @@ test('临时密码只能用一次，强制换密在同一事务撤销旧会话�
       const result = row => ({ rows: row ? [row] : [] });
       if (sql.includes('lower(email)')) return result({ ...user, status: 'active', password_hash: hash });
       if (sql.startsWith('SELECT password_hash')) return result({ password_hash: hash });
-      if (sql.includes('JOIN app_private.users')) return result(args[0] === sid && { ...user, valid: true });
+      if (sql.includes('JOIN app_private.users')) return result(sessions.has(args[0]) && { ...user, valid: true });
       if (sql.startsWith('UPDATE')) {
-        const login = sql.includes('last_login_at');
-        assert.equal(args[login ? 1 : 2], hash);
-        hash = args[login ? 2 : 0];
-        if (!login) {
+        if (sql.includes('last_login_at')) {
+          assert.match(sql, /SET last_login_at=now\(\)\s+WHERE id=\$1 AND password_hash=\$2 AND status='active'/);
+          assert.deepEqual(args, [user.id, hash]);
+        } else {
+          assert.equal(args[2], hash);
           assert.match(sql, /must_change_password=false/);
+          hash = args[0];
           user.must_change_password = false;
+          sessions.clear(); // 模拟敏感字段变化触发器
         }
-        sid = null; // 模拟敏感字段变化触发器
         events.push('update');
         return result({ ...user });
       }
       if (sql.startsWith('INSERT INTO app_private.sessions')) {
-        assert.equal(sid, null);
+        if (!user.must_change_password) assert.equal(sessions.size, 0);
         events.push('issue');
-        sid = args[0];
+        sessions.add(args[0]);
       }
       if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) events.push(sql);
     },
@@ -244,20 +248,30 @@ test('临时密码只能用一次，强制换密在同一事务撤销旧会话�
   const routes = handlers(db);
   const res = {
     setHeader(name, value) { assert.equal(events.at(-1), 'COMMIT'); currentCookie = value.split(';')[0]; },
-    json(data) { assert.deepEqual(data.user, user); },
+    json(data) {
+      assert.deepEqual(data.user, user);
+      mustChange.push(data.user.must_change_password);
+    },
   };
   const req = { ip: 'local', body: { email: user.email, password }, headers: {} };
   await routes['/api/auth/login'](req, res);
-  const old = readToken({ headers: { cookie: currentCookie } });
-  assert.equal(user.must_change_password, true);
-  await assert.rejects(routes['/api/auth/login'](req, res), { status: 401 });
+  const first = readToken({ headers: { cookie: currentCookie } });
+  await routes['/api/auth/login'](req, res);
+  const second = readToken({ headers: { cookie: currentCookie } });
+  assert.deepEqual(mustChange, [true, true]);
+  assert.notEqual(first, second);
+  assert.deepEqual(await lookupSession(db, first), user);
+  assert.deepEqual(await lookupSession(db, second), user);
   const change = routes['/api/auth/change-password'];
   const body = { newPassword: 'new-password1' };
   await change({ ...req, body, user, headers: { cookie: currentCookie } }, res);
-  assert.equal(user.must_change_password, false);
-  assert.equal(await lookupSession(db, old), null);
+  assert.deepEqual(mustChange, [true, true, false]);
+  await assert.rejects(routes['/api/auth/login'](req, res), { status: 401, authCode: 'INVALID_CREDENTIALS' });
+  assert.equal(await lookupSession(db, first), null);
+  assert.equal(await lookupSession(db, second), null);
   assert.deepEqual(await lookupSession(db, readToken({ headers: { cookie: currentCookie } })), user);
-  assert.deepEqual(events, ['BEGIN', 'update', 'issue', 'COMMIT', 'BEGIN', 'update', 'issue', 'COMMIT']);
+  const transaction = ['BEGIN', 'update', 'issue', 'COMMIT'];
+  assert.deepEqual(events, [...transaction, ...transaction, ...transaction]);
   assert.ok(await verifyPassword(body.newPassword, hash));
   await assert.rejects(change({ ...req, user, body }, res), { status: 403 });
 });

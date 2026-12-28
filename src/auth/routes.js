@@ -1,4 +1,3 @@
-const { randomBytes } = require('node:crypto');
 const { transaction } = require('./pool');
 const { hashPassword, verifyPassword, passwordError, inviteAllowed, temporaryPassword } = require('./password');
 const { issueSession, lookupSession, readToken, cookie, digest } = require('./session');
@@ -84,14 +83,9 @@ function mountAuth(app, db) {
       fail(401, invalid, 'INVALID_CREDENTIALS');
     }
     if (account.status !== 'active') fail(403, '账号已禁用', 'ACCOUNT_DISABLED');
-    // 首次使用即销毁临时密码。仅受限会话可换密，丢失会话须由管理员重发。
-    const replacement = account.must_change_password ? await hashPassword(randomBytes(32)) : null;
     await signIn(req, res, async client => {
-      const args = [account.id, account.password_hash];
-      if (replacement) args.push(replacement);
       const { rows: [user] } = await client.query(`UPDATE app_private.users SET last_login_at=now()
-        ${replacement ? ', password_hash=$3, updated_at=now()' : ''}
-        WHERE id=$1 AND password_hash=$2 AND status='active' RETURNING ${fields}`, args);
+        WHERE id=$1 AND password_hash=$2 AND status='active' RETURNING ${fields}`, [account.id, account.password_hash]);
       if (!user) fail(401, invalid, 'INVALID_CREDENTIALS');
       return user;
     });

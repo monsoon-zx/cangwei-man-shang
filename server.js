@@ -14,7 +14,7 @@ const { randomBytes } = require('node:crypto');
 
 // 本次进程的唯一标记（每进程一次）。用途：判断实例是否被重启过（部署/平台重启/OOM/休眠），
 // 见启动日志；pid 会被复用，不能单独作为判据。
-const BOOT_ID = randomBytes(6).toString('hex');
+const BOOT_ID = randomBytes(8).toString('hex');
 
 // ========== 启动前种子数据检查 ==========
 if (process.env.NODE_ENV !== 'localdev' && !process.env.SUPABASE_DB_URL && !process.env.DATABASE_URL) {
@@ -1450,7 +1450,7 @@ app.get('/api/version', (req, res) => {
   let version = 'unknown';
   try { version = fs.readFileSync(path.join(__dirname, 'VERSION'), 'utf8').trim(); } catch(e) {}
   res.set('Cache-Control', 'no-store');
-  res.json({ version });
+  res.json({ version, boot_id: BOOT_ID, uptime_sec: Math.round(process.uptime()) });
 });
 
 // ========== 数据库健康检查（Render healthCheckPath 专用） ==========
