@@ -8,6 +8,9 @@ import './auth.css';
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
+export const isAdminUser = user => user?.role === 'admin' || user?.role === 'super_admin';
+export const roleLabel = role => ({ super_admin: '超级管理员', admin: '管理员', user: '普通用户' }[role] || role);
+
 export async function copyText(value) {
   try {
     await navigator.clipboard.writeText(value);
@@ -49,7 +52,7 @@ export function AuthProvider({ children, logo }) {
   }
 
   const value = {
-    user, refresh, open, hasPermission: () => user?.role === 'admin',
+    user, refresh, open, hasPermission: () => isAdminUser(user),
     login: (email, password) => auth.login(email, password).then(accept),
     register: values => auth.register(values).then(accept),
     change: values => auth.changePassword(values).then(accept),
@@ -153,7 +156,7 @@ export function UserBadge() {
   const { user, open, logout } = useAuth();
   if (!user) return <Space><Button onClick={() => open('login')}>登录</Button>
     <Button type="primary" onClick={() => open('register')}>注册</Button></Space>;
-  const admin = user.role === 'admin';
+  const admin = isAdminUser(user);
   return (
     <Dropdown trigger={['click']} menu={{ items: [
       { key: 'email', label: user.email, disabled: true },
@@ -162,7 +165,7 @@ export function UserBadge() {
       { key: 'logout', label: '退出登录', danger: true, onClick: logout },
     ] }}>
       <button className="user-badge">
-        <Tag color={admin ? 'gold' : 'blue'}>{admin ? '管理员' : '用户'}</Tag>
+        <Tag color={user.role === 'super_admin' ? 'purple' : admin ? 'gold' : 'blue'}>{roleLabel(user.role)}</Tag>
         <Avatar size={28} style={{ background: '#0052ff' }}>{user.email[0].toUpperCase()}</Avatar>
         <span className="user-email">{user.email}</span><DownOutlined />
       </button>

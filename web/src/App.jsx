@@ -6,6 +6,8 @@ import {
   WalletOutlined,
   StarOutlined,
   ControlOutlined,
+  SettingOutlined,
+  TeamOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   MenuOutlined,
@@ -15,7 +17,7 @@ import {
   ScheduleOutlined,
 } from '@ant-design/icons';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { AuthProvider, AuthGate, UserBadge, useAuth } from './auth';
+import { AuthProvider, AuthGate, UserBadge, useAuth, isAdminUser } from './auth';
 import { useIsMobile } from './utils/useIsMobile';
 import { getOpsStatus } from './api';
 import Dashboard from './pages/Dashboard';
@@ -25,6 +27,7 @@ import Holdings from './pages/Holdings';
 import Options from './pages/Options';
 import OptionsPaper from './pages/OptionsPaper';
 import Settings from './pages/Settings';
+import UsersAdmin from './pages/UsersAdmin';
 import { PaperPanel, LegacyPaperRedirect } from './pages/Paper';
 import Jobs from './pages/Jobs';
 
@@ -214,16 +217,22 @@ function AppShell() {
         { key: '/crypto/options', icon: <FundProjectionScreenOutlined />, label: '期权策略' },
       ],
     },
-    { key: '/holdings', icon: <StarOutlined />, label: '自选持仓' },
+    { key: '/holdings', icon: <StarOutlined />, label: '自选持仓', adminOnly: true },
     {
-      key: '/jobs',
-      icon: <ScheduleOutlined />,
-      title: '任务中心', adminOnly: true, label: <JobsLabel />,
+      key: 'admin-center',
+      icon: <ControlOutlined />,
+      label: '管理中心',
+      title: '管理中心',
+      adminOnly: true,
+      children: [
+        { key: '/admin/strategy', icon: <SettingOutlined />, label: '策略配置', title: '策略配置' },
+        { key: '/admin/users', icon: <TeamOutlined />, label: '用户管理', title: '用户管理' },
+        { key: '/jobs', icon: <ScheduleOutlined />, label: <JobsLabel />, title: '任务中心' },
+      ],
     },
-    { key: '/settings', icon: <ControlOutlined />, label: '策略配置', adminOnly: true },
   ];
 
-  const menuItems = allMenuItems.filter(item => !item.adminOnly || user?.role === 'admin');
+  const menuItems = allMenuItems.filter(item => !item.adminOnly || isAdminUser(user));
   const currentPath = location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
 
   const getPageTitle = () => {
@@ -232,7 +241,7 @@ function AppShell() {
   };
 
   const gate = (page, admin = false) => {
-    if (!user || (admin && user.role !== 'admin')) return <AuthGate title={getPageTitle()} />;
+    if (!user || (admin && !isAdminUser(user))) return <AuthGate title={getPageTitle()} />;
     return page;
   };
   const currentTime = new Date();
@@ -355,7 +364,9 @@ function AppShell() {
             <Route path="/jobs" element={gate(<Jobs />, true)} />
             <Route path="/stock/:code" element={gate(<StockDetail />)} />
             <Route path="/holdings" element={gate(<Holdings />, true)} />
-            <Route path="/settings" element={gate(<Settings />, true)} />
+            <Route path="/admin/strategy" element={gate(<Settings />, true)} />
+            <Route path="/admin/users" element={gate(<UsersAdmin />, true)} />
+            <Route path="/settings" element={<Navigate to="/admin/strategy" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Content>

@@ -33,16 +33,21 @@ test('Express 5 实际路由与 49 条基线及新增账号路由逐项一致', 
   assert.deepEqual(actual.sort(), ROUTE_POLICIES.filter(r => r.policy !== 'removed').map(key).sort());
   assert.deepEqual([...actual, ...removed].sort(), ROUTE_POLICIES.map(key).sort());
 
-  await t.test('仅修改本金保留原权重并拒绝非白名单设置', async () => {
+  await t.test('仅允许写本金等保留键，已退役的权重/阈值一律拒写且保留默认值', async () => {
     const layer = app.router.stack.find(l => l.route?.path === '/api/settings' && l.route.methods.post);
     const save = layer.route.stack.at(-1).handle;
     const res = { status(n) { this.code = n; return this; }, json(data) { this.data = data; } };
-    await save({ body: { valWeight: 42 } }, res);
+    for (const key of ['valWeight', 'qualWeight', 'techWeight', 'newEconBonus', 'oldPenalty',
+                       'buyThreshold', 'watchThreshold', 'sellThreshold', 'stopLoss', 'takeProfit', 'topCount']) {
+      res.code = undefined;
+      await save({ body: { [key]: 42 } }, res);
+      assert.equal(res.code, 400, `${key} 应被拒绝`);
+    }
     await save({ body: { total_capital: '500000' } }, res);
-    assert.equal(res.data.settings.valWeight, 42);
     assert.equal(res.data.settings.total_capital, '500000');
+    assert.equal(res.data.settings.valWeight, 35);
     await save({ body: { admin_secret: 'x' } }, res);
     assert.equal(res.code, 400);
-    assert.deepEqual(writes, [['valWeight'], ['total_capital']]);
+    assert.deepEqual(writes, [['total_capital']]);
   });
 });

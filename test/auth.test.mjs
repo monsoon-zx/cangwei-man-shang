@@ -152,6 +152,9 @@ test('访客、普通用户、临时会话与管理员隔离', async () => {
   assert.equal((await check('GET', '/stocks', headers, { role: 'user', must_change_password: true })).n, 403);
   assert.equal((await check('GET', '/jobs', headers, { role: 'user' })).n, 403);
   assert.equal((await check('GET', '/jobs', headers, { role: 'admin' })).n, 200);
+  assert.equal((await check('GET', '/jobs', headers, { role: 'super_admin' })).n, 200);
+  assert.equal((await check('GET', '/settings', headers, { role: 'super_admin' })).n, 200);
+  assert.equal((await check('GET', '/admin/users', headers, { role: 'super_admin' })).n, 200);
 });
 
 test('注册拒绝 closed、错误邀请码和弱密码，忽略 role，事务提交后才签发', async () => {

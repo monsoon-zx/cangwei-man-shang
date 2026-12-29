@@ -2,6 +2,10 @@ const { permissionFor } = require('./registry');
 const { secretMatches } = require('./password');
 const { readToken, lookupSession } = require('./session');
 
+function isAdminRole(role) {
+  return role === 'admin' || role === 'super_admin';
+}
+
 // Render 会自动注入 RENDER_EXTERNAL_URL（https://topupup.onrender.com），
 // 未显式配 APP_ORIGIN 时用它兜底，否则所有浏览器写请求（含登录/注册）会被 403 BAD_ORIGIN 挡死。
 function originAllowed(headers, machine = false, expected = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL) {
@@ -60,7 +64,7 @@ function createGate(db) {
     if (auth) return next();
     if (!req.user) return res.status(401).json({ error: '请先登录' });
     if (req.user.must_change_password) return res.status(403).json({ error: '请先修改密码' });
-    if (policy.startsWith('admin') && req.user.role !== 'admin') {
+    if (policy.startsWith('admin') && !isAdminRole(req.user.role)) {
       return res.status(403).json({ error: '仅管理员可访问' });
     }
     if (/^\/api\/(sync\/progress|crypto\/market)\/?$/i.test(path)) {
@@ -74,4 +78,4 @@ function createGate(db) {
   };
 }
 
-module.exports = { createGate, originAllowed };
+module.exports = { createGate, originAllowed, isAdminRole };

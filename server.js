@@ -42,7 +42,10 @@ const { scoreAllStocks, classifyIndustry, syncFinancialData, calcQualityScore, c
 const { getMarketOverview, calcMarketConcentration } = require('./src/data/money_flow');
 const dayjs = require('dayjs');
 
-const legacyScoringDisabled = process.env.DISABLE_LEGACY_SCORING === 'true';
+// 默认禁用站内旧三维 value_score 评分：线上每日评分由本机 Python（V55/E40/M5）计算上传，
+// 旧引擎重算会往 stock_score(value) 写入旧池分数，覆盖或混入本机结果。仅显式设 'false' 才开启。
+const legacyScoringDisabled = process.env.DISABLE_LEGACY_SCORING !== 'false';
+const isAdminRole = role => role === 'admin' || role === 'super_admin';
 
 const app = express();
 if (process.env.RENDER) app.set('trust proxy', 1);
@@ -82,6 +85,8 @@ function ensureAuthSchema() {
         await client.query('SELECT pg_advisory_lock(7805,2)');
         const { rows: [t] } = await client.query("SELECT to_regclass('app_private.users') AS t");
         if (!t.t) await client.query(fs.readFileSync(path.join(__dirname, 'migrations/001_auth.sql'), 'utf8'));
+        // 002 为幂等迁移（约束升级 + 超管保护触发器），每次启动检查，老库也能自动升级。
+        await client.query(fs.readFileSync(path.join(__dirname, 'migrations/002_roles.sql'), 'utf8'));
       } finally {
         await client.query('SELECT pg_advisory_unlock(7805,2)').catch(() => {});
         client.release();
@@ -95,7 +100,7 @@ async function confirmAdmin(req, res, next) {
   const { password, confirm } = req.body || {};
   if (confirm !== true || typeof password !== 'string') return res.status(400).json({ error: '请确认并填写当前密码' });
   const { rows: [account] } = await authPool.query(
-    "SELECT password_hash FROM app_private.users WHERE id=$1 AND role='admin' AND status='active'", [req.user.id]);
+    "SELECT password_hash FROM app_private.users WHERE id=$1 AND role IN ('admin','super_admin') AND status='active'", [req.user.id]);
   if (!account || !await verifyPassword(password, account.password_hash)) {
     return res.status(403).json({ error: '当前密码不正确' });
   }
@@ -1395,10 +1400,12 @@ const defaultSettings = {
   topCount: 10, autoSync: true, syncTime: '15:30',
 };
 
+// 读取兼容保留历史键（defaultSettings + total_capital），但评分权重/阈值等 11 项已退役不再允许写入。
 const settingKeys = new Set([...Object.keys(defaultSettings), 'total_capital']);
+const writableSettingKeys = new Set(['total_capital', 'autoSync', 'syncTime']);
 
 function validSetting(key, value) {
-  if (!settingKeys.has(key)) return false;
+  if (!writableSettingKeys.has(key)) return false;
   if (key === 'autoSync') return typeof value === 'boolean';
   if (key === 'syncTime') return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
   if (key === 'topCount') return Number.isSafeInteger(value) && value > 0;
@@ -1430,18 +1437,12 @@ app.post('/api/settings', async (req, res) => {
   const incoming = req.body;
   if (!incoming || Array.isArray(incoming) || !Object.keys(incoming).length ||
       !Object.entries(incoming).every(([key, value]) => validSetting(key, value))) {
-    return res.status(400).json({ error: '未知设置项或值无效' });
+    return res.status(400).json({ error: '未知设置项或已退役的设置项' });
   }
-  // 仅持久化本次提交的键，避免本金和策略表单相互覆盖。
+  // 仅持久化本次提交的键（如自选持仓本金 total_capital）。
+  // 不再触发 scoreAllStocks 重算：每日评分由本机上传，旧三维重算会污染线上展示分。
   await saveSettingsToDB(incoming);
   userSettings = { ...userSettings, ...incoming };
-  setTimeout(async () => {
-    try {
-      console.log('[settings] 设置已变更，更新评分与信号...');
-      if (!legacyScoringDisabled) await scoreAllStocks(true, userSettings);
-      console.log('[settings] 更新完成');
-    } catch(e) { console.error('[settings] 重新评分失败:', e.message); }
-  }, 100);
   res.json({ ok: true, settings: userSettings });
 });
 
@@ -2471,7 +2472,7 @@ app.get('/api/paper/ashare', async (req, res) => {
     metrics, pending,
     positions, trades: recentTrades,
     benchmarks: Array.isArray(state?.benchmarks) ? state.benchmarks.slice(-1)[0] ?? null : null,
-    report: req.user.role === 'admin' ? report?.slice(0, 60000) ?? null : null,
+    report: isAdminRole(req.user.role) ? report?.slice(0, 60000) ?? null : null,
     notice: available ? null : '暂无 A 股模拟盘产物。请检查 PAPER_ASHARE_DIR。',
   });
 });
@@ -2491,7 +2492,7 @@ app.get('/api/paper/crypto', async (req, res) => {
   const dir = process.env.PAPER_CRYPTO_DIR;
   const [brief, ledger] = await Promise.all([
     loadCryptoBrief(),
-    dir && req.user.role === 'admin' ? readPaperLedger(dir) : null,
+    dir && isAdminRole(req.user.role) ? readPaperLedger(dir) : null,
   ]);
   const summary = brief?.summary ?? brief;
   const performance = brief?.performance ?? summary?.performance ?? {};
@@ -2546,7 +2547,7 @@ app.get('/api/paper/crypto', async (req, res) => {
       navIndex: paperNumber(brief.account.nav_index),
       note: paperText(brief.account.note),
     } : null,
-    report: req.user.role === 'admin' ? report?.slice(0, 60000) ?? null : null,
+    report: isAdminRole(req.user.role) ? report?.slice(0, 60000) ?? null : null,
     notice: publicAvailable ? null : localAvailable ? '公开简报暂不可用，显示本地账本。' : '暂无可读取的加密模拟盘简报或本地账本。',
   });
 });

@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import ReactECharts from 'echarts-for-react';
-import { useAuth } from '../auth';
+import { useAuth, isAdminUser } from '../auth';
 import { getOverview, triggerSync } from '../api';
 import { useIsMobile } from '../utils/useIsMobile';
 
@@ -229,8 +229,8 @@ export default function Dashboard() {
           <Title level={isMobile ? 5 : 4} style={{ margin: 0, fontWeight: 700 }}>今日市场</Title>
           <Text type="secondary" style={{ fontSize: 12 }}>{data.date} · {data.total_stocks}只股票 · 收盘数据</Text>
         </div>
-        <Button icon={<ReloadOutlined spin={syncing}/>} onClick={user?.role === 'admin' ? handleSync : load} loading={syncing} size={isMobile ? "small" : "middle"}>
-          {syncing ? '同步中' : user?.role === 'admin' ? '触发同步' : '刷新数据'}
+          <Button icon={<ReloadOutlined spin={syncing}/>} onClick={isAdminUser(user) ? handleSync : load} loading={syncing} size={isMobile ? "small" : "middle"}>
+          {syncing ? '同步中' : isAdminUser(user) ? '触发同步' : '刷新数据'}
         </Button>
       </div>
 
