@@ -31,7 +31,7 @@ async function issueSession(client, req, userId) {
 async function lookupSession(db, token, res) {
   if (!token) return null;
   const id = digest(token);
-  const { rows: [row] } = await db.query(`SELECT u.id,u.email,u.role,u.must_change_password,
+  const { rows: [row] } = await db.query(`SELECT u.id,u.email,u.username,u.role,u.must_change_password,
     u.status='active' AND s.expires_at > now() AS valid,
     s.last_seen_at < now()-interval '24 hours' AS renew
     FROM app_private.sessions s JOIN app_private.users u ON u.id=s.user_id WHERE s.id=$1`, [id]);
@@ -42,7 +42,7 @@ async function lookupSession(db, token, res) {
     if (result.rowCount) res.setHeader('Set-Cookie', cookie(token));
   }
   const { id: userId, email, role, must_change_password } = row;
-  return { id: userId, email, role, must_change_password };
+  return { id: userId, email, username: row.username ?? null, role, must_change_password };
 }
 
 module.exports = { cookie, readToken, digest, issueSession, lookupSession };

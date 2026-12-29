@@ -68,7 +68,7 @@ const parseKlineUploadJson = express.json({ limit: '256kb' });
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET') return next();
   if (/^\/klines\/upload\/?$/i.test(req.path)) return parseKlineUploadJson(req, res, next);
-  if (/^\/(auth|admin\/users)\//i.test(req.path)) return parseAuthJson(req, res, next);
+  if (/^\/(auth|admin\/users|user)\//i.test(req.path)) return parseAuthJson(req, res, next);
   return parseDefaultJson(req, res, next);
 });
 mountAuth(app, authPool);
@@ -85,8 +85,9 @@ function ensureAuthSchema() {
         await client.query('SELECT pg_advisory_lock(7805,2)');
         const { rows: [t] } = await client.query("SELECT to_regclass('app_private.users') AS t");
         if (!t.t) await client.query(fs.readFileSync(path.join(__dirname, 'migrations/001_auth.sql'), 'utf8'));
-        // 002 为幂等迁移（约束升级 + 超管保护触发器），每次启动检查，老库也能自动升级。
+        // 002/003 为幂等迁移（角色约束升级 + 超管保护触发器 / 用户名列与改名记录表），每次启动检查，老库自动升级。
         await client.query(fs.readFileSync(path.join(__dirname, 'migrations/002_roles.sql'), 'utf8'));
+        await client.query(fs.readFileSync(path.join(__dirname, 'migrations/003_username.sql'), 'utf8'));
       } finally {
         await client.query('SELECT pg_advisory_unlock(7805,2)').catch(() => {});
         client.release();
@@ -1317,6 +1318,87 @@ app.get('/api/db/stats', async (req, res) => {
     const latest = (await dbGet('SELECT MAX(trade_date) as d FROM daily_kline')).d;
     res.json({ stocks, klines, indicators, finance, latest_date: latest });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// 策略配置页只读总览（A股库与上传新鲜度 + 加密简报/行情快照状态），全部容错降级不 500。
+let overviewBriefCache = { at: 0, brief: null };
+async function loadOverviewBrief() {
+  if (overviewBriefCache.brief && Date.now() - overviewBriefCache.at < 60000) return overviewBriefCache.brief;
+  try {
+    const brief = await loadCryptoBrief();
+    overviewBriefCache = { at: Date.now(), brief };
+    return brief;
+  } catch {
+    return overviewBriefCache.brief;
+  }
+}
+
+app.get('/api/admin/strategy-overview', async (req, res) => {
+  const num = v => Number(v || 0);
+  const count = sql => dbGet(sql).then(r => num(r?.c));
+  const ashare = { stocks: 0, pool: 0, klines: 0, indicators: 0, finance: 0, klineDate: null, scoreDate: null, scoreCount: 0 };
+  const crypto = { feed: { available: false, generatedAt: null, ageSec: null, stale: true, pairs: 0, error: null }, brief: { available: false } };
+  try {
+    const [stocks, pool, klines, indicators, finance, krow, srow] = await Promise.all([
+      count('SELECT COUNT(*) as c FROM stock_info'),
+      count('SELECT COUNT(*) as c FROM stock_pool WHERE in_pool=1'),
+      count('SELECT COUNT(*) as c FROM daily_kline'),
+      count('SELECT COUNT(*) as c FROM technical_indicators'),
+      count('SELECT COUNT(*) as c FROM financial_indicator'),
+      dbGet('SELECT MAX(trade_date) as d FROM daily_kline'),
+      dbGet('SELECT MAX(trade_date) as d FROM stock_score'),
+    ]);
+    const scoreDate = srow?.d || null;
+    const scoreCount = scoreDate
+      ? num((await dbGet('SELECT COUNT(DISTINCT code) as c FROM stock_score WHERE trade_date = ?', [scoreDate]))?.c)
+      : 0;
+    Object.assign(ashare, { stocks, pool, klines, indicators, finance, klineDate: krow?.d || null, scoreDate, scoreCount });
+  } catch (e) { ashare.error = e.message; }
+  try {
+    const { feed, error } = await loadCryptoFeed();
+    const ageSec = cryptoFeedAgeSec(feed);
+    crypto.feed = {
+      available: Boolean(feed),
+      generatedAt: feed?.generated_at || null,
+      ageSec,
+      stale: ageSec == null || ageSec > CRYPTO_FEED_MAX_AGE_MIN * 60,
+      pairs: feed ? Object.keys(feed.tickers || {}).length : 0,
+      error: error || null,
+    };
+  } catch (e) { crypto.feed.error = e.message; }
+  try {
+    const b = await loadOverviewBrief();
+    if (b && typeof b === 'object') {
+      const perf = b.performance || {};
+      crypto.brief = {
+        available: true,
+        generatedAt: b.generated_at || null,
+        asOfBarUtc: b.as_of_bar_utc || null,
+        lagBars: b.data_lag_bars ?? null,
+        name: b.strategy?.name || null,
+        version: b.strategy?.version || null,
+        versionFrom: b.strategy?.version_from || null,
+        pairs: Array.isArray(b.strategy?.pairs) ? b.strategy.pairs : [],
+        timeframe: b.strategy?.timeframe || '4h',
+        navIndex: perf.nav_index ?? null,
+        indexBase: perf.index_base ?? 100,
+        returnPct: perf.return_pct ?? null,
+        drawdownPct: perf.drawdown_pct ?? null,
+        closedTrades: perf.closed_trades ?? null,
+        winRatePct: perf.win_rate_pct ?? null,
+        basisNote: perf.note || null,
+        positions: b.exposure?.positions ?? (Array.isArray(b.positions) ? b.positions.length : null),
+        notionalLev: b.exposure?.notional_x_equity ?? null,
+        brakeActive: b.risk?.dd_brake_active ?? null,
+        alerts: Array.isArray(b.alerts) ? b.alerts.slice(0, 5) : [],
+        market: Array.isArray(b.market) ? b.market.map(m => ({
+          coin: m.coin, close: m.close ?? null, dir: m.dir || null, vol: m.vol || null,
+          trend: m.trend || null, gatePass: Boolean(m.gate_pass),
+        })) : [],
+      };
+    }
+  } catch (e) { crypto.brief.error = e.message; }
+  res.json({ generatedAt: new Date().toISOString(), ashare, crypto });
 });
 
 // ========== 监控健康检查（只读，供定时监控报警） ==========

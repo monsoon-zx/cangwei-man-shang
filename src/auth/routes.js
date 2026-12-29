@@ -3,11 +3,37 @@ const { hashPassword, verifyPassword, passwordError, inviteAllowed, temporaryPas
 const { issueSession, lookupSession, readToken, cookie, digest } = require('./session');
 const { isAdminRole } = require('./gate');
 
-const fields = 'id,email,role,must_change_password';
+const fields = 'id,email,username,role,must_change_password';
 const invalid = '邮箱或密码不正确（连续失败 5 次将锁定 15 分钟）';
+const USERNAME_LIMIT = 6;
+const USERNAME_WINDOW_DAYS = 365;
+const USERNAME_RULE_MSG = '用户名需为 2–20 个字符，支持中文、英文、数字及常用符号（_.-@#!?&*+=~$%），不支持空格';
 
 function fail(status, message, code) {
   throw Object.assign(new Error(message), { status, authCode: code });
+}
+
+function normalizeUsername(value) {
+  if (typeof value !== 'string') return null;
+  const name = value.trim();
+  return name.length >= 2 && name.length <= 20 && /^[一-龥A-Za-z0-9_.@#!?&*+=~$%-]{2,20}$/.test(name) ? name : null;
+}
+
+async function readUsernameQuota(db, userId) {
+  const { rows: [row] } = await db.query(
+    `SELECT count(*)::int AS n, min(changed_at) AS oldest
+     FROM app_private.username_changes
+     WHERE user_id=$1 AND changed_at > now() - interval '365 days'`, [userId]);
+  const used = Number(row?.n || 0);
+  return {
+    limit: USERNAME_LIMIT,
+    windowDays: USERNAME_WINDOW_DAYS,
+    used,
+    remaining: Math.max(0, USERNAME_LIMIT - used),
+    nextChangeAt: used >= USERNAME_LIMIT && row?.oldest
+      ? new Date(new Date(row.oldest).getTime() + USERNAME_WINDOW_DAYS * 86400000).toISOString()
+      : null,
+  };
 }
 
 function normalizeEmail(value) {
@@ -133,6 +159,43 @@ function mountAuth(app, db) {
     failures.delete(req.user.email);
   });
 
+  app.get('/api/user/username', async (req, res) => {
+    if (!req.user) fail(401, '请先登录');
+    const quota = await readUsernameQuota(db, req.user.id);
+    res.json({ username: req.user.username ?? null, ...quota });
+  });
+
+  app.post('/api/user/username', async (req, res) => {
+    if (!req.user) fail(401, '请先登录');
+    limit('username:' + req.user.id, 20);
+    const name = normalizeUsername(req.body?.username);
+    if (!name) fail(422, USERNAME_RULE_MSG, 'INVALID_USERNAME');
+    const out = await transaction(db, async client => {
+      // 行锁串行化同一用户的并发改名，防止并发请求绕过 6 次上限；首设不写历史表（免费）。
+      const { rows: [current] } = await client.query(
+        'SELECT username FROM app_private.users WHERE id=$1 FOR UPDATE', [req.user.id]);
+      if (!current) fail(401, '会话已失效');
+      const firstSet = current.username == null;
+      if (!firstSet && current.username === name) {
+        fail(422, '新用户名与当前用户名相同', 'USERNAME_UNCHANGED');
+      }
+      if (!firstSet) {
+        const quota = await readUsernameQuota(client, req.user.id);
+        if (quota.remaining <= 0) {
+          const when = new Date(quota.nextChangeAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
+          fail(429, `近 365 天修改用户名已达 6 次上限，最早可于 ${when}（北京时间）后再次修改`, 'USERNAME_LIMIT');
+        }
+      }
+      const { rows: [row] } = await client.query(
+        `UPDATE app_private.users SET username=$1, updated_at=now() WHERE id=$2 RETURNING ${fields}`, [name, req.user.id]);
+      if (!row) fail(401, '会话已失效');
+      if (!firstSet) await client.query('INSERT INTO app_private.username_changes (user_id) VALUES ($1)', [req.user.id]);
+      const after = await readUsernameQuota(client, req.user.id);
+      return { user: row, ...after };
+    });
+    res.json(out);
+  });
+
   app.get('/api/admin/users', async (req, res) => {
     const { rows } = await db.query(`SELECT ${fields},status,created_at,last_login_at
       FROM app_private.users ORDER BY created_at DESC`);
@@ -191,7 +254,10 @@ function mountAuth(app, db) {
     res.status(204).end();
   });
 
-  app.use(['/api/auth', '/api/admin/users'], (err, req, res, next) => {
+  app.use(['/api/auth', '/api/admin/users', '/api/user'], (err, req, res, next) => {
+    if (err.constraint === 'users_username_check') {
+      return res.status(422).json({ error: USERNAME_RULE_MSG, code: 'INVALID_USERNAME' });
+    }
     if (err.constraint === 'last_admin_guard' || err.message === 'last_admin_guard') {
       return res.status(409).json({ error: '至少需要保留一名启用的管理员', code: 'LAST_ADMIN' });
     }
@@ -206,4 +272,4 @@ function mountAuth(app, db) {
   });
 }
 
-module.exports = { mountAuth, normalizeEmail };
+module.exports = { mountAuth, normalizeEmail, normalizeUsername };

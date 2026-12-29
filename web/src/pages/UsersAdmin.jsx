@@ -37,6 +37,7 @@ export default function UsersAdmin() {
     { title: '邮箱', dataIndex: 'email', render: (email, row) => <>
       <span>{email}</span>{row.id === user?.id && <Tag style={{ marginLeft: 6 }}>本人</Tag>}
     </> },
+    { title: '用户名', dataIndex: 'username', width: 150, render: value => value || <Text type="secondary">未设置</Text> },
     { title: '角色', dataIndex: 'role', width: 140, render: (role, row) => {
       // 超管角色不可改；普通管理员只能任免普通用户（把普通用户升为管理员），不能动现有管理员。
       if (role === 'super_admin' || (!isSuper && role !== 'user')) {

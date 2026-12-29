@@ -14,6 +14,8 @@ export const auth = {
   login: (email, password) => api.post('/auth/login', { email, password }),
   register: values => api.post('/auth/register', values),
   changePassword: values => api.post('/auth/change-password', values),
+  usernameQuota: () => api.get('/user/username').then(r => r.data),
+  updateUsername: username => api.post('/user/username', { username }),
   logout: () => api.post('/auth/logout', {}),
 };
 
@@ -39,6 +41,7 @@ export const deleteHolding = (code) => api.delete(`/portfolio/${code}`, { data: 
 // 设置
 export const getSettings = () => api.get('/settings').then(r => r.data);
 export const saveSettings = (data) => api.post('/settings', data).then(r => r.data);
+export const getStrategyOverview = () => api.get('/admin/strategy-overview', { timeout: 30000 }).then(r => r.data);
 
 export const getPaper = (market) => api.get(`/paper/${market}`).then(r => r.data);
 export const getOptionsPaper = () => api.get('/options/paper', { timeout: 25000 }).then(r => r.data);

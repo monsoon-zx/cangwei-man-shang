@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { passwordError, hashPassword, verifyPassword, temporaryPassword, inviteAllowed } from '../src/auth/password.js';
 import { cookie, digest, readToken, issueSession, lookupSession } from '../src/auth/session.js';
 import { createGate, originAllowed } from '../src/auth/gate.js';
-import { mountAuth, normalizeEmail } from '../src/auth/routes.js';
+import { mountAuth, normalizeEmail, normalizeUsername } from '../src/auth/routes.js';
 import { permissionFor, ROUTE_POLICIES } from '../src/auth/registry.js';
 
 const origin = 'https://example.test';
@@ -53,7 +53,7 @@ test('Cookie 作用域与 5 天有效期', () => {
 });
 
 test('会话签发只存摘要，未登录、过期、禁用、实时角色与条件续期', async () => {
-  const row = { id: 'user', email: 'a@b.cn', role: 'user', must_change_password: false };
+  const row = { id: 'user', email: 'a@b.cn', username: null, role: 'user', must_change_password: false };
   let status = 'active', expired = false, renew = false, writes = 0, stored;
   const db = { async query(sql, [id]) {
     if (sql.startsWith('INSERT')) {
@@ -108,8 +108,8 @@ test('模板、尾斜杠、方法与大小写，默认拒绝', () => {
 
 test('快照 49 条含两条 SPA，删除两条，新增十条，逐项静态对照', () => {
   const routes = ROUTE_POLICIES.map(r => r.method + ' ' + r.path);
-  assert.equal(new Set(routes).size, 59);
-  assert.equal(routes.filter(r => !r.includes('/api/auth/') && !r.includes('/api/admin/users')).length, 49);
+  assert.equal(new Set(routes).size, 62);
+  assert.equal(routes.filter(r => !r.includes('/api/auth/') && !r.includes('/api/admin/users')).length, 52);
   assert.deepEqual(ROUTE_POLICIES.filter(r => r.policy === 'removed').map(r => r.path).sort(),
     ['/api/admin/claim-secret', '/api/admin/reset-data']);
   const source = ['../server.js', '../src/auth/routes.js'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
@@ -212,7 +212,7 @@ test('登录失败仅内存计数，连续五次锁定，IP 三十次限流', as
 });
 
 test('临时密码可重复登录，强制换密后失效并在同一事务撤销旧会话、签发新会话', async () => {
-  const user = { id: 'id', role: 'user', email: 'test@a.cn', must_change_password: true };
+  const user = { id: 'id', role: 'user', username: null, email: 'test@a.cn', must_change_password: true };
   const password = temporaryPassword();
   let hash = await hashPassword(password);
   let currentCookie;
@@ -291,4 +291,91 @@ test('管理员不能删除自己，失败回滚', async () => {
   await assert.rejects(remove({ method: 'DELETE', params: { id }, headers: { cookie: cookie('a'.repeat(43)) } }),
     { status: 400, authCode: 'CANNOT_DELETE_SELF' });
   assert.equal(rollback, true);
+});
+
+test('用户名格式：中英文数字与指定常用符号，拒绝空格/超短超长/emoji/尖括号', () => {
+  assert.equal(normalizeUsername('  季风_07  '), '季风_07');
+  assert.equal(normalizeUsername('a#b@c!d$e'), 'a#b@c!d$e');
+  assert.equal(normalizeUsername('中文字符测试ok-123.'), '中文字符测试ok-123.');
+  assert.equal(normalizeUsername('ab'), 'ab');
+  assert.equal(normalizeUsername('A'.repeat(20)), 'A'.repeat(20));
+  assert.equal(normalizeUsername(' lead '), 'lead');
+  for (const bad of ['', 'a', 'A'.repeat(21), '带 空格', 'a b', '<script>', '名字💡', 'name/with', 'a"b', "a'b", null, undefined, 123]) {
+    assert.equal(normalizeUsername(bad), null, JSON.stringify(bad));
+  }
+});
+
+test('用户名配额：首设免费不占额度、修改满 6 次拒绝、改同名拒绝、过期恢复额度', async () => {
+  assert.equal(permissionFor('GET', '/api/user/username'), 'user');
+  assert.equal(permissionFor('POST', '/api/user/username'), 'user');
+  assert.equal(permissionFor('GET', '/api/admin/strategy-overview'), 'admin');
+  assert.equal((await check('GET', '/user/username')).n, 401);
+  assert.equal((await check('GET', '/user/username', { cookie: cookie('a'.repeat(43)) }, { role: 'user', must_change_password: true })).n, 403);
+  assert.equal((await check('GET', '/user/username', { cookie: cookie('a'.repeat(43)) }, { role: 'user' })).n, 200);
+
+  const uid = '12345678-1234-1234-1234-123456789012';
+  const state = { username: null, changes: [] }; // changes: epoch ms
+  const now = Date.now();
+  const db = {
+    connect: async () => db, release() {},
+    async query(sql, args = []) {
+      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql) || sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+      if (sql.includes('SELECT username FROM app_private.users')) return { rows: [{ username: state.username }] };
+      if (sql.includes('FROM app_private.username_changes')) {
+        const cutoff = now - 365 * 86400000;
+        const recent = state.changes.filter(t => t > cutoff);
+        return { rows: [{ n: recent.length, oldest: recent.length ? new Date(Math.min(...recent)) : null }] };
+      }
+      if (sql.startsWith('UPDATE app_private.users SET username=')) {
+        state.username = args[0];
+        return { rows: [{ id: uid, email: 'u@a.cn', username: state.username, role: 'user', must_change_password: false }] };
+      }
+      if (sql.startsWith('INSERT INTO app_private.username_changes')) {
+        state.changes.push(now);
+        return { rows: [] };
+      }
+      throw new Error('unexpected SQL: ' + sql);
+    },
+  };
+  const routes = handlers(db);
+  const resWrap = () => { const r = { statusCode: 200, json(d) { r.data = d; } }; return r; };
+  const callPost = async body => {
+    const res = resWrap();
+    try { await routes['/api/user/username']({ user: { id: uid }, body }, res); return { status: 200, data: res.data }; }
+    catch (e) { return { status: e.status, code: e.authCode, error: e.message }; }
+  };
+
+  // 首设成功且不写历史表
+  const first = await callPost({ username: '首设昵称' });
+  assert.equal(first.status, 200);
+  assert.equal(first.data.user.username, '首设昵称');
+  assert.equal(first.data.used, 0);
+  assert.equal(first.data.remaining, 6);
+  assert.equal(state.changes.length, 0);
+
+  // 非法与同名直接拒绝
+  assert.equal((await callPost({ username: '带 空格' })).status, 422);
+  assert.equal((await callPost({ username: '首设昵称' })).code, 'USERNAME_UNCHANGED');
+
+  // 连续改 6 次全部成功，第 7 次 429
+  for (let i = 1; i <= 6; i++) {
+    const r = await callPost({ username: '昵称' + i });
+    assert.equal(r.status, 200, `第${i}次修改失败`);
+    assert.equal(r.data.remaining, 6 - i);
+  }
+  const seventh = await callPost({ username: '第七次' });
+  assert.equal(seventh.status, 429);
+  assert.equal(seventh.code, 'USERNAME_LIMIT');
+  assert.equal(state.username, '昵称6');
+  const quotaRes = resWrap();
+  let getUsername;
+  mountAuth({ post() {}, patch() {}, delete() {}, use() {}, get: (p, fn) => { if (p === '/api/user/username') getUsername = fn; } }, db);
+  await getUsername({ user: { id: uid, username: state.username } }, quotaRes);
+  assert.equal(quotaRes.data.remaining, 0);
+  assert.ok(quotaRes.data.nextChangeAt);
+  // 最早一次修改滚出 365 天窗口后释放 1 次额度，可再改 1 次
+  state.changes[0] = now - 366 * 86400000;
+  const freed = await callPost({ username: '滚动恢复' });
+  assert.equal(freed.status, 200);
+  assert.equal(freed.data.remaining, 0);
 });

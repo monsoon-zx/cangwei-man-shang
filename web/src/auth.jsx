@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Alert, Avatar, Button, Dropdown, Input, Modal, Space, Spin, Tag, message } from 'antd';
-import { KeyOutlined, LockOutlined, MailOutlined, DownOutlined } from '@ant-design/icons';
+import { KeyOutlined, LockOutlined, MailOutlined, DownOutlined, UserOutlined } from '@ant-design/icons';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { auth } from './api';
 import './auth.css';
@@ -56,6 +56,11 @@ export function AuthProvider({ children, logo }) {
     login: (email, password) => auth.login(email, password).then(accept),
     register: values => auth.register(values).then(accept),
     change: values => auth.changePassword(values).then(accept),
+    updateUsername: async username => {
+      const { data } = await auth.updateUsername(username);
+      setUser(data.user);
+      return data;
+    },
     logout: async () => {
       try { await auth.logout(); setUser(null); setModal(null); }
       catch { message.error('退出失败，请重试'); }
@@ -66,7 +71,8 @@ export function AuthProvider({ children, logo }) {
   return (
     <AuthContext.Provider value={value}>
       {!forced && children}
-      {(forced || modal) && <AccountDialog key={forced ? 'forced' : modal.tab} logo={logo} mode={mode}
+      {!forced && modal?.tab === 'username' && <UsernameDialog close={() => setModal(null)} />}
+      {(forced || (modal && modal.tab !== 'username')) && <AccountDialog key={forced ? 'forced' : modal.tab} logo={logo} mode={mode}
         initial={forced ? 'change' : modal.tab} forced={forced} close={() => setModal(null)} />}
     </AuthContext.Provider>
   );
@@ -152,22 +158,98 @@ function AccountDialog({ initial, forced, mode, logo, close }) {
   );
 }
 
+const USERNAME_RE = /^[一-龥A-Za-z0-9_.@#!?&*+=~$%-]{2,20}$/;
+const USERNAME_PLACEHOLDER = '2–20字，中英文/数字/常用符号';
+
+function usernameFormatError(name) {
+  if (!name) return '请填写用户名';
+  if (name.length < 2 || name.length > 20) return '长度需为 2–20 个字符';
+  if (!USERNAME_RE.test(name)) return '仅支持中文、英文、数字及常用符号（_.-@#!?&*+=~$%），不支持空格';
+  return '';
+}
+
+function UsernameDialog({ close }) {
+  const { user, updateUsername } = useAuth();
+  const firstSet = !user.username;
+  const [value, setValue] = useState(user.username || '');
+  const [quota, setQuota] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const name = value.trim();
+  const formatErr = value ? usernameFormatError(value) : '';
+  const blocked = !firstSet && quota?.remaining === 0;
+
+  useEffect(() => {
+    auth.usernameQuota().then(setQuota).catch(() => {});
+  }, []);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy || formatErr || blocked) return;
+    setBusy(true);
+    setError('');
+    try {
+      await updateUsername(name);
+      message.success(firstSet ? '用户名已设置' : '用户名已修改');
+      close();
+    } catch (e) {
+      setError(e.response?.data?.error || '保存失败，请稍后重试');
+      auth.usernameQuota().then(setQuota).catch(() => {});
+    } finally { setBusy(false); }
+  }
+
+  const nextText = quota?.nextChangeAt
+    ? new Date(quota.nextChangeAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
+    : null;
+
+  return (
+    <Modal open centered width={440} title={firstSet ? '设置用户名' : '修改用户名'} onCancel={() => !busy && close()}
+      closable={!busy} maskClosable={!busy} footer={null}>
+      <form onSubmit={submit}>
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          {quota && <div>
+            {firstSet
+              ? <Tag color="blue">首次设置免费，不占用修改次数</Tag>
+              : <Tag color={quota.remaining > 0 ? 'blue' : 'red'}>近 365 天剩余可改：{quota.remaining} / {quota.limit} 次</Tag>}
+          </div>}
+          {blocked && <Alert type="warning" showIcon message={`已达 6 次修改上限${nextText ? `，最早可于 ${nextText}（北京时间）后再次修改` : ''}`} />}
+          <Input value={value} onChange={e => { setValue(e.target.value); setError(''); }} maxLength={30}
+            placeholder={USERNAME_PLACEHOLDER} autoFocus disabled={blocked} prefix={<UserOutlined />} />
+          <div className="auth-caption" style={{ color: formatErr ? '#dc2626' : undefined }}>
+            {formatErr || '规则：2–20 字，支持中文/英文/数字及常用符号（_.-@#!?&*+=~$%），不支持空格；仅作展示昵称，登录仍用邮箱'}
+          </div>
+          {error && <Alert type="error" showIcon message={error} />}
+          <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
+            <Button onClick={close} disabled={busy}>取消</Button>
+            <Button type="primary" htmlType="submit" loading={busy} disabled={!!formatErr || blocked || !name || name === user.username}>
+              保存
+            </Button>
+          </Space>
+        </Space>
+      </form>
+    </Modal>
+  );
+}
+
 export function UserBadge() {
   const { user, open, logout } = useAuth();
   if (!user) return <Space><Button onClick={() => open('login')}>登录</Button>
     <Button type="primary" onClick={() => open('register')}>注册</Button></Space>;
   const admin = isAdminUser(user);
+  const display = user.username || user.email;
   return (
     <Dropdown trigger={['click']} menu={{ items: [
-      { key: 'email', label: user.email, disabled: true },
+      { key: 'account', disabled: true, label: <div style={{ lineHeight: 1.5 }}><div>{user.email}</div>
+        {user.username && <div style={{ fontSize: 12, opacity: 0.65 }}>用户名：{user.username}</div>}</div> },
+      { key: 'username', label: user.username ? '修改用户名' : '设置用户名', onClick: () => open('username') },
       { key: 'copy', label: '复制我的账号 ID', onClick: () => copyText(user.id) },
       { key: 'change', label: '修改密码', onClick: () => open('change') },
       { key: 'logout', label: '退出登录', danger: true, onClick: logout },
     ] }}>
       <button className="user-badge">
         <Tag color={user.role === 'super_admin' ? 'purple' : admin ? 'gold' : 'blue'}>{roleLabel(user.role)}</Tag>
-        <Avatar size={28} style={{ background: '#0052ff' }}>{user.email[0].toUpperCase()}</Avatar>
-        <span className="user-email">{user.email}</span><DownOutlined />
+        <Avatar size={28} style={{ background: '#0052ff' }}>{display[0].toUpperCase()}</Avatar>
+        <span className="user-email" title={user.email}>{display}</span><DownOutlined />
       </button>
     </Dropdown>
   );

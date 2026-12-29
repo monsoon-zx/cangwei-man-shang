@@ -25,9 +25,15 @@ BEGIN
   RETURN NULL;
 END; $$;
 
--- 站长账号升级为超级管理员。role 已变更后 WHERE 不再命中，避免重启触发 revoke_sessions 注销会话。
-UPDATE app_private.users SET role='super_admin', updated_at=now()
-  WHERE lower(email)='1071023840@qq.com' AND role <> 'super_admin';
+-- 站长账号升级为超级管理员。role 已变更后不再命中，避免重启触发 revoke_sessions 注销会话。
+-- 包 IF EXISTS 防止空库（尚未有任何管理员）执行 0 行 UPDATE 触发语句级 last_admin_guard。
+DO $u$
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_private.users WHERE lower(email)='1071023840@qq.com' AND role <> 'super_admin') THEN
+    UPDATE app_private.users SET role='super_admin', updated_at=now()
+      WHERE lower(email)='1071023840@qq.com' AND role <> 'super_admin';
+  END IF;
+END $u$;
 
 -- 数据库层兜底：全库最多 1 名超管；超管不可被降级、禁用或删除（本人改密码不受影响）。
 CREATE OR REPLACE FUNCTION app_private.protect_super_admin() RETURNS trigger LANGUAGE plpgsql AS $$
