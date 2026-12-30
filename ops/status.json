@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-30T21:22:12+08:00",
- "generated_at_text": "2026-12-30 21:22",
+ "generated_at": "2026-12-30T21:51:37+08:00",
+ "generated_at_text": "2026-12-30 21:51",
  "host": "MacBook (launchd)",
- "overall": "ok",
- "summary": "3/4 个任务今日已正常完成",
+ "overall": "error",
+ "summary": "有任务异常：A股日更管线、A股重点赛道模拟盘、加密每日简报",
  "tasks": [
   {
    "id": "ashare-daily",
@@ -12,55 +12,40 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-31 20:00",
-   "next_in_min": 1357,
-   "state": "ok",
-   "note": "全部步骤成功｜巡检正常：线上评分 600/600（2026-12-30）、快照 600 只、K线回传 600 只",
-   "last_run": {
-    "state": "ok",
-    "note": "全部步骤成功",
-    "start": "2026-12-30 20:00:00",
-    "end": "2026-12-30 20:14:30",
-    "duration_s": 870,
-    "runs_today": 1,
-    "log_tail": [
-     "[2026-12-30 20:14:29] 步骤4/4 重点赛道日报（daily_report.py）",
-     "✅ 报告已生成: /Users/mlamp/Workbuddy/2026-08-24-16-17-11/data/reports/watch_2026-12-30.md",
-     "   赛道数: 8 | 成分股: 387 只",
-     "⚠️ 以下手动指定股票不在v5池(未纳入): 存储:恒烁股份, 光模块:博创科技, 光模块:铭普光磁, 液冷:川润股份, 液冷:依米康, 液冷:佳力图",
-     "[2026-12-30 20:14:30] 步骤4 退出码=0",
-     "[2026-12-30 20:14:30] 运行摘要已写入 run_summary_2026-12-30.json（exit_code=0）"
-    ]
-   },
+   "next_in_min": 1328,
+   "state": "error",
+   "note": "今日无运行记录（若为节假日可忽略）｜巡检告警中：线上评分 600/600（2026-12-30）",
+   "last_run": null,
    "outputs": [
     {
      "label": "今日打分快照",
-     "value": "600 只",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "未生成",
+     "as_of": null,
+     "ok": false
     },
     {
      "label": "线上评分上传",
-     "value": "600 条",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "—",
+     "as_of": null,
+     "ok": false
     },
     {
      "label": "线上K线直传",
-     "value": "600 只 / 9000 行",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "—",
+     "as_of": null,
+     "ok": false
     },
     {
      "label": "重点赛道日报",
-     "value": "已生成",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "未生成",
+     "as_of": null,
+     "ok": false
     },
     {
      "label": "线上评分覆盖（巡检）",
      "value": "600/600 · 2026-12-30",
-     "as_of": "2026-12-30 21:15",
-     "ok": true
+     "as_of": "2026-12-30 21:46",
+     "ok": false
     }
    ]
   },
@@ -71,43 +56,28 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-31 20:45",
-   "next_in_min": 1402,
-   "state": "ok",
-   "note": "全部步骤成功",
-   "last_run": {
-    "state": "ok",
-    "note": "全部步骤成功",
-    "start": "2026-12-30 20:45:00",
-    "end": "2026-12-30 20:45:18",
-    "duration_s": 18,
-    "runs_today": 1,
-    "log_tail": [
-     "✅ 5. 现金全程非负  最低 116,824.55 元",
-     "✅ 6. 成交与持仓均为整手",
-     "✅ 7. 份额累积 = 当前持仓  3 只持仓一致",
-     "✅ 8. 账本内无伪造交易日",
-     "自检结果：8/8 项通过",
-     "[2026-12-30 20:45:18] 步骤2 退出码=0"
-    ]
-   },
+   "next_in_min": 1373,
+   "state": "warn",
+   "note": "今日无运行记录（若为节假日可忽略）",
+   "last_run": null,
    "outputs": [
     {
      "label": "模拟盘净值",
-     "value": "¥1,009,554（+0.95%）",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "¥996,290（-0.37%）",
+     "as_of": "2026-12-29",
+     "ok": false
     },
     {
      "label": "持仓 / 成交",
      "value": "3 只 · 本轮 0 笔",
-     "as_of": "2026-12-30",
+     "as_of": "2026-12-29",
      "ok": true
     },
     {
      "label": "账本自检",
-     "value": "8/8 项通过",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "—",
+     "as_of": null,
+     "ok": false
     }
    ]
   },
@@ -118,23 +88,23 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-31 00:05",
-   "next_in_min": 162,
+   "next_in_min": 133,
    "state": "ok",
-   "note": "上次推进 2026-12-30 20:05:15（1.3 小时前）",
+   "note": "上次推进 2026-12-30 21:39:19（0.2 小时前）",
    "last_run": {
     "state": "ok",
     "note": "全部步骤成功",
-    "start": "2026-12-30 20:05:04",
-    "end": "2026-12-30 20:05:32",
-    "duration_s": 28,
+    "start": "2026-12-30 21:38:47",
+    "end": "2026-12-30 21:38:57",
+    "duration_s": 10,
     "runs_today": 6,
     "log_tail": [
-     "[2026-12-30 20:05:16] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
-     "[2026-12-30 20:05:23] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
-     "[2026-12-30 20:05:23] 步骤2 退出码=0",
-     "[2026-12-30 20:05:23] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
-     "✅ 已推送 brief 分支：brief: 净值指数 126.71 / 回撤 -4.36% @ 2026-12-30 08:00:00 UTC",
-     "[2026-12-30 20:05:32] 步骤3 退出码=0"
+     "[2026-12-30 21:38:50] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
+     "[2026-12-30 21:38:55] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
+     "[2026-12-30 21:38:55] 步骤2 退出码=0",
+     "[2026-12-30 21:38:55] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
+     "· 数据未推进（as_of_bar 与上版一致），跳过提交",
+     "[2026-12-30 21:38:57] 步骤3 退出码=0"
     ]
    },
    "outputs": [
@@ -146,7 +116,7 @@
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2026-12-30 08:00:00 · 第 482 轮",
+     "value": "末根 2026-12-30 08:00:00 · 第 483 轮",
      "as_of": "2026-12-30 08:00:00",
      "ok": true
     }
@@ -159,10 +129,25 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-30 22:00",
-   "next_in_min": 37,
-   "state": "pending",
-   "note": "未到计划时间（每日 22:00 运行）",
-   "last_run": null,
+   "next_in_min": 8,
+   "state": "warn",
+   "note": "部分步骤异常：引擎=0 清单=0 简报=0 归档=1",
+   "last_run": {
+    "state": "warn",
+    "note": "部分步骤异常：引擎=0 清单=0 简报=0 归档=1",
+    "start": "2026-12-30 21:39:18",
+    "end": "2026-12-30 21:41:47",
+    "duration_s": 149,
+    "runs_today": 1,
+    "log_tail": [
+     "  File \"/Users/mlamp/WorkBuddy/2026-08-24-16-17-11/scripts/publish_algo_encrypted.py\", line 183, in encrypt",
+     "    from cryptography.hazmat.primitives.ciphers.aead import AESGCM",
+     "ModuleNotFoundError: No module named 'cryptography'",
+     "[2026-12-30 21:39:22] 步骤4 退出码=1",
+     "[2026-12-30 21:39:22] 附加步骤 期权全链每日快照（option_snapshot.sh）",
+     "[2026-12-30 21:41:47] 附加步骤退出码=0"
+    ]
+   },
    "outputs": [
     {
      "label": "脱敏简报（线上可取）",
@@ -180,11 +165,11 @@
   }
  ],
  "monitor": {
-  "checked_at": "2026-12-30T21:15:55+08:00",
-  "state": "ok",
+  "checked_at": "2026-12-30T21:46:15+08:00",
+  "state": "red",
   "counts": {
-   "red": 0,
-   "warn": 0
+   "red": 2,
+   "warn": 2
   }
  }
 }
