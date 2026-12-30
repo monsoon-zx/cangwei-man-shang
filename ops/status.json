@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-30T23:34:16+08:00",
- "generated_at_text": "2026-12-30 23:34",
+ "generated_at": "2026-12-31T00:20:36+08:00",
+ "generated_at_text": "2026-12-31 00:20",
  "host": "MacBook (launchd)",
- "overall": "ok",
- "summary": "4/4 个任务今日已正常完成",
+ "overall": "error",
+ "summary": "有任务异常：A股日更管线",
  "tasks": [
   {
    "id": "ashare-daily",
@@ -12,43 +12,28 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-31 20:00",
-   "next_in_min": 1225,
-   "state": "ok",
-   "note": "全部步骤成功｜巡检正常：线上评分 600/600（2026-12-30）、快照 600 只、K线回传 600 只",
-   "last_run": {
-    "state": "ok",
-    "note": "全部步骤成功",
-    "start": "2026-12-30 20:00:00",
-    "end": "2026-12-30 20:14:30",
-    "duration_s": 870,
-    "runs_today": 1,
-    "log_tail": [
-     "[2026-12-30 20:14:29] 步骤4/4 重点赛道日报（daily_report.py）",
-     "✅ 报告已生成: /Users/mlamp/Workbuddy/2026-08-24-16-17-11/data/reports/watch_2026-12-30.md",
-     "   赛道数: 8 | 成分股: 387 只",
-     "⚠️ 以下手动指定股票不在v5池(未纳入): 存储:恒烁股份, 光模块:博创科技, 光模块:铭普光磁, 液冷:川润股份, 液冷:依米康, 液冷:佳力图",
-     "[2026-12-30 20:14:30] 步骤4 退出码=0",
-     "[2026-12-30 20:14:30] 运行摘要已写入 run_summary_2026-12-30.json（exit_code=0）"
-    ]
-   },
+   "next_in_min": 1179,
+   "state": "error",
+   "note": "未到计划时间｜巡检告警中：线上评分 600/600（2026-12-30）、快照 600 只、K线回传 600 只",
+   "last_run": null,
    "outputs": [
     {
      "label": "今日打分快照",
-     "value": "600 只",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "未生成",
+     "as_of": null,
+     "ok": false
     },
     {
      "label": "线上评分上传",
-     "value": "600 条",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "—",
+     "as_of": null,
+     "ok": false
     },
     {
      "label": "线上K线直传",
-     "value": "600 只 / 9000 行",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "—",
+     "as_of": null,
+     "ok": false
     },
     {
      "label": "重点赛道日报",
@@ -59,8 +44,8 @@
     {
      "label": "线上评分覆盖（巡检）",
      "value": "600/600 · 2026-12-30",
-     "as_of": "2026-12-30 23:30",
-     "ok": true
+     "as_of": "2026-12-31 00:15",
+     "ok": false
     }
    ]
   },
@@ -71,31 +56,16 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-31 20:45",
-   "next_in_min": 1270,
-   "state": "ok",
-   "note": "全部步骤成功",
-   "last_run": {
-    "state": "ok",
-    "note": "全部步骤成功",
-    "start": "2026-12-30 20:45:00",
-    "end": "2026-12-30 20:45:18",
-    "duration_s": 18,
-    "runs_today": 1,
-    "log_tail": [
-     "✅ 5. 现金全程非负  最低 116,824.55 元",
-     "✅ 6. 成交与持仓均为整手",
-     "✅ 7. 份额累积 = 当前持仓  3 只持仓一致",
-     "✅ 8. 账本内无伪造交易日",
-     "自检结果：8/8 项通过",
-     "[2026-12-30 20:45:18] 步骤2 退出码=0"
-    ]
-   },
+   "next_in_min": 1224,
+   "state": "pending",
+   "note": "未到计划时间",
+   "last_run": null,
    "outputs": [
     {
      "label": "模拟盘净值",
      "value": "¥1,009,554（+0.95%）",
      "as_of": "2026-12-30",
-     "ok": true
+     "ok": false
     },
     {
      "label": "持仓 / 成交",
@@ -105,9 +75,9 @@
     },
     {
      "label": "账本自检",
-     "value": "8/8 项通过",
-     "as_of": "2026-12-30",
-     "ok": true
+     "value": "—",
+     "as_of": null,
+     "ok": false
     }
    ]
   },
@@ -117,37 +87,37 @@
    "desc": "引擎推 K 线 → 下单清单 → 推脱敏简报",
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
-   "next_run": "2026-12-31 00:05",
-   "next_in_min": 30,
+   "next_run": "2026-12-31 04:05",
+   "next_in_min": 224,
    "state": "ok",
-   "note": "上次推进 2026-12-30 21:52:38（1.7 小时前）",
+   "note": "上次推进 2026-12-31 00:05:12（0.3 小时前）",
    "last_run": {
-    "state": "ok",
-    "note": "全部步骤成功",
-    "start": "2026-12-30 21:38:47",
-    "end": "2026-12-30 21:38:57",
-    "duration_s": 10,
-    "runs_today": 6,
+    "state": "warn",
+    "note": "部分步骤异常：引擎=0 缓存同步=0 简报=1",
+    "start": "2026-12-31 00:05:04",
+    "end": "2026-12-31 00:07:45",
+    "duration_s": 161,
+    "runs_today": 1,
     "log_tail": [
-     "[2026-12-30 21:38:50] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
-     "[2026-12-30 21:38:55] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
-     "[2026-12-30 21:38:55] 步骤2 退出码=0",
-     "[2026-12-30 21:38:55] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
-     "· 数据未推进（as_of_bar 与上版一致），跳过提交",
-     "[2026-12-30 21:38:57] 步骤3 退出码=0"
+     "    git('push', '-q', 'origin', BRANCH)",
+     "    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+     "  File \"/Users/mlamp/WorkBuddy/2026-08-24-16-17-11/scripts/publish_crypto_brief.py\", line 556, in git",
+     "    raise RuntimeError(f\"git {' '.join(args)} 失败: {r.stderr.strip()[:400]}\")",
+     "RuntimeError: git push -q origin brief 失败: fatal: unable to access 'https://github.com/monsoon-zx/cangwei-man-shang.git/': Failed to connect to github.com port 443 after 29747 ms: Couldn't connect to ",
+     "[2026-12-31 00:07:45] 步骤3 退出码=1"
     ]
    },
    "outputs": [
     {
      "label": "策略权益",
      "value": "1,037,378 U · 1 仓",
-     "as_of": "2026-12-30 08:00:00",
+     "as_of": "2026-12-30 12:00:00",
      "ok": true
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2026-12-30 08:00:00 · 第 484 轮",
-     "as_of": "2026-12-30 08:00:00",
+     "value": "末根 2026-12-30 12:00:00 · 第 485 轮",
+     "as_of": "2026-12-30 12:00:00",
      "ok": true
     }
    ]
@@ -159,35 +129,20 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-31 22:00",
-   "next_in_min": 1345,
-   "state": "ok",
-   "note": "全部步骤成功",
-   "last_run": {
-    "state": "ok",
-    "note": "全部步骤成功",
-    "start": "2026-12-30 21:52:37",
-    "end": "2026-12-30 21:54:51",
-    "duration_s": 134,
-    "runs_today": 2,
-    "log_tail": [
-     "[2026-12-30 21:52:40] 步骤3 退出码=0",
-     "[2026-12-30 21:52:40] 步骤4/4 算法加密归档（publish_algo_encrypted.py）",
-     "· 源码未变化（明文 sha256 301470e4ffb6…），跳过归档",
-     "[2026-12-30 21:52:41] 步骤4 退出码=0",
-     "[2026-12-30 21:52:41] 附加步骤 期权全链每日快照（option_snapshot.sh）",
-     "[2026-12-30 21:54:51] 附加步骤退出码=0"
-    ]
-   },
+   "next_in_min": 1299,
+   "state": "pending",
+   "note": "未到计划时间（每日 22:00 运行）",
+   "last_run": null,
    "outputs": [
     {
      "label": "脱敏简报（线上可取）",
      "value": "净值指数 126.71 · 回撤 -4.36%",
-     "as_of": "2026-12-30T20:05:26",
+     "as_of": "2026-12-31T00:05:52",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2026-12-30 08:00:00",
+     "value": "2026-12-30 12:00:00",
      "as_of": null,
      "ok": true
     }
@@ -195,10 +150,10 @@
   }
  ],
  "monitor": {
-  "checked_at": "2026-12-30T23:30:19+08:00",
-  "state": "ok",
+  "checked_at": "2026-12-31T00:15:31+08:00",
+  "state": "red",
   "counts": {
-   "red": 0,
+   "red": 1,
    "warn": 0
   }
  }
