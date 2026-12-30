@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-31T00:20:36+08:00",
- "generated_at_text": "2026-12-31 00:20",
+ "generated_at": "2026-12-31T00:40:42+08:00",
+ "generated_at_text": "2026-12-31 00:40",
  "host": "MacBook (launchd)",
  "overall": "error",
  "summary": "有任务异常：A股日更管线",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-31 20:00",
-   "next_in_min": 1179,
+   "next_in_min": 1159,
    "state": "error",
    "note": "未到计划时间｜巡检告警中：线上评分 600/600（2026-12-30）、快照 600 只、K线回传 600 只",
    "last_run": null,
@@ -44,7 +44,7 @@
     {
      "label": "线上评分覆盖（巡检）",
      "value": "600/600 · 2026-12-30",
-     "as_of": "2026-12-31 00:15",
+     "as_of": "2026-12-31 00:35",
      "ok": false
     }
    ]
@@ -56,7 +56,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-31 20:45",
-   "next_in_min": 1224,
+   "next_in_min": 1204,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -88,9 +88,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-31 04:05",
-   "next_in_min": 224,
+   "next_in_min": 204,
    "state": "ok",
-   "note": "上次推进 2026-12-31 00:05:12（0.3 小时前）",
+   "note": "上次推进 2026-12-31 00:05:12（0.6 小时前）",
    "last_run": {
     "state": "warn",
     "note": "部分步骤异常：引擎=0 缓存同步=0 简报=1",
@@ -129,7 +129,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-31 22:00",
-   "next_in_min": 1299,
+   "next_in_min": 1279,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
@@ -137,12 +137,12 @@
     {
      "label": "脱敏简报（线上可取）",
      "value": "净值指数 126.71 · 回撤 -4.36%",
-     "as_of": "2026-12-31T00:05:52",
+     "as_of": "2026-12-30T20:05:26",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2026-12-30 12:00:00",
+     "value": "2026-12-30 08:00:00",
      "as_of": null,
      "ok": true
     }
@@ -150,7 +150,7 @@
   }
  ],
  "monitor": {
-  "checked_at": "2026-12-31T00:15:31+08:00",
+  "checked_at": "2026-12-31T00:35:57+08:00",
   "state": "red",
   "counts": {
    "red": 1,
