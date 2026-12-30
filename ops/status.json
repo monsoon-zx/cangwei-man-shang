@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-31T03:58:15+08:00",
- "generated_at_text": "2026-12-31 03:58",
+ "generated_at": "2026-12-31T04:18:21+08:00",
+ "generated_at_text": "2026-12-31 04:18",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-31 20:00",
-   "next_in_min": 961,
+   "next_in_min": 941,
    "state": "pending",
    "note": "未到计划时间｜巡检正常：线上评分 600/600（2026-12-30）、快照 600 只、K线回传 600 只",
    "last_run": null,
@@ -44,7 +44,7 @@
     {
      "label": "线上评分覆盖（巡检）",
      "value": "600/600 · 2026-12-30",
-     "as_of": "2026-12-31 03:53",
+     "as_of": "2026-12-31 04:14",
      "ok": true
     }
    ]
@@ -56,7 +56,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-31 20:45",
-   "next_in_min": 1006,
+   "next_in_min": 986,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -87,37 +87,37 @@
    "desc": "引擎推 K 线 → 下单清单 → 推脱敏简报",
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
-   "next_run": "2026-12-31 04:05",
-   "next_in_min": 6,
+   "next_run": "2026-12-31 08:05",
+   "next_in_min": 226,
    "state": "ok",
-   "note": "上次推进 2026-12-31 00:05:12（3.9 小时前）",
+   "note": "上次推进 2026-12-31 04:05:12（0.2 小时前）",
    "last_run": {
-    "state": "warn",
-    "note": "部分步骤异常：引擎=0 缓存同步=0 简报=1",
-    "start": "2026-12-31 00:05:04",
-    "end": "2026-12-31 00:07:45",
-    "duration_s": 161,
-    "runs_today": 1,
+    "state": "ok",
+    "note": "全部步骤成功",
+    "start": "2026-12-31 04:05:04",
+    "end": "2026-12-31 04:05:25",
+    "duration_s": 21,
+    "runs_today": 2,
     "log_tail": [
-     "    git('push', '-q', 'origin', BRANCH)",
-     "    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-     "  File \"/Users/mlamp/WorkBuddy/2026-08-24-16-17-11/scripts/publish_crypto_brief.py\", line 556, in git",
-     "    raise RuntimeError(f\"git {' '.join(args)} 失败: {r.stderr.strip()[:400]}\")",
-     "RuntimeError: git push -q origin brief 失败: fatal: unable to access 'https://github.com/monsoon-zx/cangwei-man-shang.git/': Failed to connect to github.com port 443 after 29747 ms: Couldn't connect to ",
-     "[2026-12-31 00:07:45] 步骤3 退出码=1"
+     "[2026-12-31 04:05:12] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
+     "[2026-12-31 04:05:18] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
+     "[2026-12-31 04:05:18] 步骤2 退出码=0",
+     "[2026-12-31 04:05:18] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
+     "✅ 已推送 brief 分支：brief: 净值指数 126.71 / 回撤 -4.36% @ 2026-12-30 16:00:00 UTC",
+     "[2026-12-31 04:05:25] 步骤3 退出码=0"
     ]
    },
    "outputs": [
     {
      "label": "策略权益",
      "value": "1,037,378 U · 1 仓",
-     "as_of": "2026-12-30 12:00:00",
+     "as_of": "2026-12-30 16:00:00",
      "ok": true
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2026-12-30 12:00:00 · 第 485 轮",
-     "as_of": "2026-12-30 12:00:00",
+     "value": "末根 2026-12-30 16:00:00 · 第 486 轮",
+     "as_of": "2026-12-30 16:00:00",
      "ok": true
     }
    ]
@@ -129,7 +129,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-31 22:00",
-   "next_in_min": 1081,
+   "next_in_min": 1061,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
@@ -137,12 +137,12 @@
     {
      "label": "脱敏简报（线上可取）",
      "value": "净值指数 126.71 · 回撤 -4.36%",
-     "as_of": "2026-12-30T20:05:26",
+     "as_of": "2026-12-31T04:05:20",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2026-12-30 08:00:00",
+     "value": "2026-12-30 16:00:00",
      "as_of": null,
      "ok": true
     }
@@ -150,7 +150,7 @@
   }
  ],
  "monitor": {
-  "checked_at": "2026-12-31T03:53:43+08:00",
+  "checked_at": "2026-12-31T04:14:03+08:00",
   "state": "ok",
   "counts": {
    "red": 0,
