@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-31T08:24:46+08:00",
- "generated_at_text": "2026-12-31 08:24",
+ "generated_at": "2026-12-31T08:44:52+08:00",
+ "generated_at_text": "2026-12-31 08:44",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2026-12-31 20:00",
-   "next_in_min": 695,
+   "next_in_min": 675,
    "state": "pending",
    "note": "未到计划时间｜巡检正常：线上评分 600/600（2026-12-30）、快照 600 只、K线回传 600 只",
    "last_run": null,
@@ -44,7 +44,7 @@
     {
      "label": "线上评分覆盖（巡检）",
      "value": "600/600 · 2026-12-30",
-     "as_of": "2026-12-31 08:21",
+     "as_of": "2026-12-31 08:42",
      "ok": true
     }
    ]
@@ -56,7 +56,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2026-12-31 20:45",
-   "next_in_min": 740,
+   "next_in_min": 720,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -88,9 +88,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2026-12-31 12:05",
-   "next_in_min": 220,
+   "next_in_min": 200,
    "state": "ok",
-   "note": "上次推进 2026-12-31 08:05:13（0.3 小时前）",
+   "note": "上次推进 2026-12-31 08:05:13（0.7 小时前）",
    "last_run": {
     "state": "warn",
     "note": "部分步骤异常：引擎=0 缓存同步=1 简报=0",
@@ -129,7 +129,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2026-12-31 22:00",
-   "next_in_min": 815,
+   "next_in_min": 795,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
@@ -150,7 +150,7 @@
   }
  ],
  "monitor": {
-  "checked_at": "2026-12-31T08:21:51+08:00",
+  "checked_at": "2026-12-31T08:42:13+08:00",
   "state": "ok",
   "counts": {
    "red": 0,
