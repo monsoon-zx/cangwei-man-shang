@@ -386,9 +386,9 @@
  },
  {
   "date": "2026-12-31",
-  "as_of_bar_utc": "2026-12-30 20:00:00",
-  "nav_index": 126.71,
-  "return_pct": 26.71,
-  "drawdown_pct": -4.36
+  "as_of_bar_utc": "2026-12-31 04:00:00",
+  "nav_index": 126.73,
+  "return_pct": 26.73,
+  "drawdown_pct": -4.34
  }
 ]
