@@ -1,9 +1,9 @@
 {
- "generated_at": "2027-01-01T23:56:34+08:00",
- "generated_at_text": "2027-01-01 23:56",
+ "generated_at": "2027-01-02T00:16:40+08:00",
+ "generated_at_text": "2027-01-02 00:16",
  "host": "MacBook (launchd)",
- "overall": "warn",
- "summary": "需留意：加密每日简报",
+ "overall": "ok",
+ "summary": "1/4 个任务今日已正常完成",
  "tasks": [
   {
    "id": "ashare-daily",
@@ -12,25 +12,10 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2027-01-04 20:00",
-   "next_in_min": 4083,
-   "state": "ok",
-   "note": "全部步骤成功｜巡检正常：线上评分 600/600（2026-12-31）、K线回传 600 只",
-   "last_run": {
-    "state": "ok",
-    "note": "全部步骤成功",
-    "start": "2027-01-01 20:00:05",
-    "end": "2027-01-01 20:15:55",
-    "duration_s": 950,
-    "runs_today": 1,
-    "log_tail": [
-     "[2027-01-01 20:15:55] 步骤4/4 重点赛道日报（daily_report.py）",
-     "✅ 报告已生成: /Users/mlamp/WorkBuddy/2026-08-24-16-17-11/data/reports/watch_2026-12-31.md",
-     "   赛道数: 8 | 成分股: 387 只",
-     "⚠️ 以下手动指定股票不在v5池(未纳入): 存储:恒烁股份, 光模块:博创科技, 光模块:铭普光磁, 液冷:川润股份, 液冷:依米康, 液冷:佳力图",
-     "[2027-01-01 20:15:55] 步骤4 退出码=0",
-     "[2027-01-01 20:15:56] 运行摘要已写入 run_summary_2027-01-01.json（exit_code=0）"
-    ]
-   },
+   "next_in_min": 4063,
+   "state": "pending",
+   "note": "未到计划时间｜巡检正常：线上评分 600/600（2026-12-31）、K线回传 600 只",
+   "last_run": null,
    "outputs": [
     {
      "label": "今日打分快照",
@@ -40,15 +25,15 @@
     },
     {
      "label": "线上评分上传",
-     "value": "600 条",
-     "as_of": "2027-01-01",
-     "ok": true
+     "value": "—",
+     "as_of": null,
+     "ok": false
     },
     {
      "label": "线上K线直传",
-     "value": "600 只 / 9000 行",
-     "as_of": "2027-01-01",
-     "ok": true
+     "value": "—",
+     "as_of": null,
+     "ok": false
     },
     {
      "label": "重点赛道日报",
@@ -59,7 +44,7 @@
     {
      "label": "线上评分覆盖（巡检）",
      "value": "600/600 · 2026-12-31",
-     "as_of": "2027-01-01 23:53",
+     "as_of": "2027-01-02 00:13",
      "ok": true
     }
    ]
@@ -71,24 +56,10 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2027-01-04 20:45",
-   "next_in_min": 4128,
-   "state": "idle",
-   "note": "前置快照未就绪，已跳过（非交易日正常）",
-   "last_run": {
-    "state": "idle",
-    "note": "正常跳过（非交易日/前置未就绪）",
-    "start": "2027-01-01 20:45:05",
-    "end": "2027-01-01 21:00:06",
-    "duration_s": 901,
-    "runs_today": 1,
-    "log_tail": [
-     "[2027-01-01 20:45:05] 步骤0 检查当天快照 /Users/mlamp/WorkBuddy/2026-08-24-16-17-11/data/snapshots/scores_2027-01-01.csv",
-     "[2027-01-01 20:45:05] 当天快照不存在（第 1 次），等 5 分钟后重查（20:00 日更可能仍在跑）",
-     "[2027-01-01 20:50:06] 当天快照不存在（第 2 次），等 5 分钟后重查（20:00 日更可能仍在跑）",
-     "[2027-01-01 20:55:06] 当天快照不存在（第 3 次），等 5 分钟后重查（20:00 日更可能仍在跑）",
-     "[2027-01-01 21:00:06] ⚠️ 今天快照未生成（20:00 日更管线可能失败），跳过推进，避免用旧快照选股"
-    ]
-   },
+   "next_in_min": 4108,
+   "state": "pending",
+   "note": "未到计划时间",
+   "last_run": null,
    "outputs": [
     {
      "label": "模拟盘净值",
@@ -116,37 +87,37 @@
    "desc": "引擎推 K 线 → 下单清单 → 推脱敏简报",
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
-   "next_run": "2027-01-02 00:05",
-   "next_in_min": 8,
+   "next_run": "2027-01-02 04:05",
+   "next_in_min": 228,
    "state": "ok",
-   "note": "上次推进 2027-01-01 22:00:10（1.9 小时前）",
+   "note": "上次推进 2027-01-02 00:05:13（0.2 小时前）",
    "last_run": {
     "state": "warn",
-    "note": "部分步骤异常：引擎=0 缓存同步=0 简报=1",
-    "start": "2027-01-01 20:05:05",
-    "end": "2027-01-01 20:05:53",
-    "duration_s": 48,
-    "runs_today": 6,
+    "note": "部分步骤异常：引擎=0 缓存同步=1 简报=1",
+    "start": "2027-01-02 00:05:05",
+    "end": "2027-01-02 00:10:52",
+    "duration_s": 347,
+    "runs_today": 1,
     "log_tail": [
      "    git('push', '-q', 'origin', BRANCH)",
      "    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
      "  File \"/Users/mlamp/WorkBuddy/2026-08-24-16-17-11/scripts/publish_crypto_brief.py\", line 556, in git",
      "    raise RuntimeError(f\"git {' '.join(args)} 失败: {r.stderr.strip()[:400]}\")",
-     "RuntimeError: git push -q origin brief 失败: fatal: unable to access 'https://github.com/monsoon-zx/cangwei-man-shang.git/': Failed to connect to github.com port 443 after 29295 ms: Couldn't connect to ",
-     "[2027-01-01 20:05:53] 步骤3 退出码=1"
+     "RuntimeError: git push -q origin brief 失败: fatal: unable to access 'https://github.com/monsoon-zx/cangwei-man-shang.git/': Failed to connect to github.com port 443 after 75018 ms: Couldn't connect to ",
+     "[2027-01-02 00:10:52] 步骤3 退出码=1"
     ]
    },
    "outputs": [
     {
      "label": "策略权益",
-     "value": "1,037,378 U · 2 仓",
-     "as_of": "2027-01-01 08:00:00",
+     "value": "1,037,378 U · 1 仓",
+     "as_of": "2027-01-01 12:00:00",
      "ok": true
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2027-01-01 08:00:00 · 第 498 轮",
-     "as_of": "2027-01-01 08:00:00",
+     "value": "末根 2027-01-01 12:00:00 · 第 499 轮",
+     "as_of": "2027-01-01 12:00:00",
      "ok": true
     }
    ]
@@ -158,35 +129,20 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2027-01-02 22:00",
-   "next_in_min": 1323,
-   "state": "warn",
-   "note": "部分步骤异常：引擎=0 清单=0 简报=1 归档=0",
-   "last_run": {
-    "state": "warn",
-    "note": "部分步骤异常：引擎=0 清单=0 简报=1 归档=0",
-    "start": "2027-01-01 22:00:05",
-    "end": "2027-01-01 22:05:45",
-    "duration_s": 340,
-    "runs_today": 1,
-    "log_tail": [
-     "[2027-01-01 22:03:30] 步骤3 退出码=1",
-     "[2027-01-01 22:03:30] 步骤4/4 算法加密归档（publish_algo_encrypted.py）",
-     "· 源码未变化（明文 sha256 301470e4ffb6…），跳过归档",
-     "[2027-01-01 22:03:32] 步骤4 退出码=0",
-     "[2027-01-01 22:03:32] 附加步骤 期权全链每日快照（option_snapshot.sh）",
-     "[2027-01-01 22:05:45] 附加步骤退出码=0"
-    ]
-   },
+   "next_in_min": 1303,
+   "state": "pending",
+   "note": "未到计划时间（每日 22:00 运行）",
+   "last_run": null,
    "outputs": [
     {
      "label": "脱敏简报（线上可取）",
-     "value": "净值指数 124.19 · 回撤 -6.26%",
-     "as_of": "2027-01-01T12:05:19",
+     "value": "净值指数 121.54 · 回撤 -8.26%",
+     "as_of": "2027-01-02T00:08:21",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2027-01-01 00:00:00",
+     "value": "2027-01-01 12:00:00",
      "as_of": null,
      "ok": true
     }
@@ -194,7 +150,7 @@
   }
  ],
  "monitor": {
-  "checked_at": "2027-01-01T23:53:17+08:00",
+  "checked_at": "2027-01-02T00:13:28+08:00",
   "state": "ok",
   "counts": {
    "red": 0,
