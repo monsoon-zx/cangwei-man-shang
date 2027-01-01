@@ -1,6 +1,6 @@
 {
- "generated_at": "2027-01-02T00:16:40+08:00",
- "generated_at_text": "2027-01-02 00:16",
+ "generated_at": "2027-01-02T01:00:06+08:00",
+ "generated_at_text": "2027-01-02 01:00",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2027-01-04 20:00",
-   "next_in_min": 4063,
+   "next_in_min": 4019,
    "state": "pending",
    "note": "未到计划时间｜巡检正常：线上评分 600/600（2026-12-31）、K线回传 600 只",
    "last_run": null,
@@ -44,7 +44,7 @@
     {
      "label": "线上评分覆盖（巡检）",
      "value": "600/600 · 2026-12-31",
-     "as_of": "2027-01-02 00:13",
+     "as_of": "2027-01-02 00:58",
      "ok": true
     }
    ]
@@ -56,7 +56,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2027-01-04 20:45",
-   "next_in_min": 4108,
+   "next_in_min": 4064,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -88,9 +88,9 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2027-01-02 04:05",
-   "next_in_min": 228,
+   "next_in_min": 184,
    "state": "ok",
-   "note": "上次推进 2027-01-02 00:05:13（0.2 小时前）",
+   "note": "上次推进 2027-01-02 00:05:13（0.9 小时前）",
    "last_run": {
     "state": "warn",
     "note": "部分步骤异常：引擎=0 缓存同步=1 简报=1",
@@ -129,20 +129,20 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2027-01-02 22:00",
-   "next_in_min": 1303,
+   "next_in_min": 1259,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
    "outputs": [
     {
      "label": "脱敏简报（线上可取）",
-     "value": "净值指数 121.54 · 回撤 -8.26%",
-     "as_of": "2027-01-02T00:08:21",
+     "value": "净值指数 124.19 · 回撤 -6.26%",
+     "as_of": "2027-01-01T12:05:19",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2027-01-01 12:00:00",
+     "value": "2027-01-01 00:00:00",
      "as_of": null,
      "ok": true
     }
@@ -150,7 +150,7 @@
   }
  ],
  "monitor": {
-  "checked_at": "2027-01-02T00:13:28+08:00",
+  "checked_at": "2027-01-02T00:58:46+08:00",
   "state": "ok",
   "counts": {
    "red": 0,
