@@ -1,6 +1,6 @@
 {
- "generated_at": "2027-01-01T19:25:56+08:00",
- "generated_at_text": "2027-01-01 19:25",
+ "generated_at": "2027-01-01T20:12:39+08:00",
+ "generated_at_text": "2027-01-01 20:12",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -11,11 +11,26 @@
    "desc": "收盘后打分 → 上传线上 → K线直传 → 重点赛道日报",
    "installed": true,
    "schedule": "工作日 20:00",
-   "next_run": "2027-01-01 20:00",
-   "next_in_min": 34,
-   "state": "pending",
-   "note": "未到计划时间｜巡检正常：线上评分 600/600（2026-12-31）",
-   "last_run": null,
+   "next_run": "2027-01-04 20:00",
+   "next_in_min": 4307,
+   "state": "running",
+   "note": "运行中或中断｜巡检正常：线上评分 600/600（2026-12-31）",
+   "last_run": {
+    "state": "running",
+    "note": "运行中或中断",
+    "start": "2027-01-01 20:00:05",
+    "end": null,
+    "duration_s": null,
+    "runs_today": 1,
+    "log_tail": [
+     "[20:10:25]   补量完成：51000 行，缓存 /Users/mlamp/WorkBuddy/2026-08-24-16-17-11/data/cache/kline_fill.csv（1800 只，251s）",
+     "[20:10:25] 待处理 600 只，每只取 15 根",
+     "[20:10:25] 拼装完成：75 批 / 9000 行",
+     "[20:10:25]   其中 600 只不足 25 根（指标无法计算，仍会上传原始 K 线）",
+     "[20:11:08]   进度 10/75 组 / 10 请求 | 已写 1200 行 | 失败 0 只 | 308s",
+     "[20:12:02]   进度 20/75 组 / 20 请求 | 已写 2400 行 | 失败 0 只 | 362s"
+    ]
+   },
    "outputs": [
     {
      "label": "今日打分快照",
@@ -25,13 +40,13 @@
     },
     {
      "label": "线上评分上传",
-     "value": "—",
-     "as_of": null,
-     "ok": false
+     "value": "600 条",
+     "as_of": "2027-01-01",
+     "ok": true
     },
     {
      "label": "线上K线直传",
-     "value": "—",
+     "value": "已跳过",
      "as_of": null,
      "ok": false
     },
@@ -44,7 +59,7 @@
     {
      "label": "线上评分覆盖（巡检）",
      "value": "600/600 · 2026-12-31",
-     "as_of": "2027-01-01 19:23",
+     "as_of": "2027-01-01 20:09",
      "ok": true
     }
    ]
@@ -56,7 +71,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2027-01-01 20:45",
-   "next_in_min": 79,
+   "next_in_min": 32,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -87,37 +102,37 @@
    "desc": "引擎推 K 线 → 下单清单 → 推脱敏简报",
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
-   "next_run": "2027-01-01 20:05",
-   "next_in_min": 39,
+   "next_run": "2027-01-02 00:05",
+   "next_in_min": 232,
    "state": "ok",
-   "note": "上次推进 2027-01-01 16:05:13（3.3 小时前）",
+   "note": "上次推进 2027-01-01 20:05:13（0.1 小时前）",
    "last_run": {
     "state": "warn",
     "note": "部分步骤异常：引擎=0 缓存同步=0 简报=1",
-    "start": "2027-01-01 16:05:05",
-    "end": "2027-01-01 16:08:02",
-    "duration_s": 177,
-    "runs_today": 5,
+    "start": "2027-01-01 20:05:05",
+    "end": "2027-01-01 20:05:53",
+    "duration_s": 48,
+    "runs_today": 6,
     "log_tail": [
      "    git('push', '-q', 'origin', BRANCH)",
      "    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
      "  File \"/Users/mlamp/WorkBuddy/2026-08-24-16-17-11/scripts/publish_crypto_brief.py\", line 556, in git",
      "    raise RuntimeError(f\"git {' '.join(args)} 失败: {r.stderr.strip()[:400]}\")",
-     "RuntimeError: git push -q origin brief 失败: fatal: unable to access 'https://github.com/monsoon-zx/cangwei-man-shang.git/': Failed to connect to github.com port 443 after 33955 ms: Couldn't connect to ",
-     "[2027-01-01 16:08:02] 步骤3 退出码=1"
+     "RuntimeError: git push -q origin brief 失败: fatal: unable to access 'https://github.com/monsoon-zx/cangwei-man-shang.git/': Failed to connect to github.com port 443 after 29295 ms: Couldn't connect to ",
+     "[2027-01-01 20:05:53] 步骤3 退出码=1"
     ]
    },
    "outputs": [
     {
      "label": "策略权益",
      "value": "1,037,378 U · 2 仓",
-     "as_of": "2027-01-01 04:00:00",
+     "as_of": "2027-01-01 08:00:00",
      "ok": true
     },
     {
      "label": "已处理 K 线",
-     "value": "末根 2027-01-01 04:00:00 · 第 496 轮",
-     "as_of": "2027-01-01 04:00:00",
+     "value": "末根 2027-01-01 08:00:00 · 第 497 轮",
+     "as_of": "2027-01-01 08:00:00",
      "ok": true
     }
    ]
@@ -129,7 +144,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2027-01-01 22:00",
-   "next_in_min": 154,
+   "next_in_min": 107,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
@@ -137,12 +152,12 @@
     {
      "label": "脱敏简报（线上可取）",
      "value": "净值指数 124.19 · 回撤 -6.26%",
-     "as_of": "2027-01-01T12:05:19",
+     "as_of": "2027-01-01T20:05:22",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2027-01-01 00:00:00",
+     "value": "2027-01-01 08:00:00",
      "as_of": null,
      "ok": true
     }
@@ -150,7 +165,7 @@
   }
  ],
  "monitor": {
-  "checked_at": "2027-01-01T19:23:14+08:00",
+  "checked_at": "2027-01-01T20:09:26+08:00",
   "state": "ok",
   "counts": {
    "red": 0,
