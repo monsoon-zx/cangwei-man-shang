@@ -1,6 +1,6 @@
 {
- "generated_at": "2027-01-02T20:05:18+08:00",
- "generated_at_text": "2027-01-02 20:05",
+ "generated_at": "2027-01-02T20:48:45+08:00",
+ "generated_at_text": "2027-01-02 20:48",
  "host": "MacBook (launchd)",
  "overall": "ok",
  "summary": "1/4 个任务今日已正常完成",
@@ -12,7 +12,7 @@
    "installed": true,
    "schedule": "工作日 20:00",
    "next_run": "2027-01-04 20:00",
-   "next_in_min": 2874,
+   "next_in_min": 2831,
    "state": "pending",
    "note": "未到计划时间｜巡检正常：线上评分 600/600（2026-12-31）",
    "last_run": null,
@@ -44,7 +44,7 @@
     {
      "label": "线上评分覆盖（巡检）",
      "value": "600/600 · 2026-12-31",
-     "as_of": "2027-01-02 20:01",
+     "as_of": "2027-01-02 20:47",
      "ok": true
     }
    ]
@@ -56,7 +56,7 @@
    "installed": true,
    "schedule": "工作日 20:45",
    "next_run": "2027-01-04 20:45",
-   "next_in_min": 2919,
+   "next_in_min": 2876,
    "state": "pending",
    "note": "未到计划时间",
    "last_run": null,
@@ -88,23 +88,23 @@
    "installed": true,
    "schedule": "每天 6 次（00:05 起，每 4 小时）",
    "next_run": "2027-01-03 00:05",
-   "next_in_min": 239,
+   "next_in_min": 196,
    "state": "ok",
-   "note": "上次推进 2027-01-02 20:05:13（0.0 小时前）",
+   "note": "上次推进 2027-01-02 20:05:13（0.7 小时前）",
    "last_run": {
-    "state": "running",
-    "note": "运行中或中断",
+    "state": "ok",
+    "note": "全部步骤成功",
     "start": "2027-01-02 20:05:05",
-    "end": null,
-    "duration_s": null,
+    "end": "2027-01-02 20:05:28",
+    "duration_s": 23,
     "runs_today": 6,
     "log_tail": [
-     "[2027-01-02 20:05:05] git 凭证可用（钥匙串正常）",
-     "[2027-01-02 20:05:05] 步骤1/4 引擎推进（crypto_paper_v3.py）",
-     "equity=1037378.3784 positions=2 closed=1006 last_bar=2027-01-02 08:00:00",
-     "[2027-01-02 20:05:13] 步骤1 退出码=0",
-     "[2027-01-02 20:05:13] run_log 末行: {\"run_at\": \"2027-01-02T20:05:13\", \"run_count\": 504, \"mode\": \"normal\", \"last_bar\": \"2027-01-02 08:00:00\", \"from_bar\": \"2027-01-02 08:00:00\", \"bars_processed\": 1, \"miss",
-     "[2027-01-02 20:05:13] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）"
+     "[2027-01-02 20:05:13] 步骤2/4 同步 4 币 4H 缓存到 crypto-feed 分支（publish_crypto_paper_cache.py）",
+     "[2027-01-02 20:05:19] ✅ 已推送 crypto-feed 分支（单提交，5 个文件）：crypto: market snapshot 10/10 pairs，257 KB",
+     "[2027-01-02 20:05:19] 步骤2 退出码=0",
+     "[2027-01-02 20:05:19] 步骤3/4 发布脱敏简报（publish_crypto_brief.py --quiet）",
+     "✅ 已推送 brief 分支：brief: 净值指数 121.54 / 回撤 -8.26% @ 2027-01-02 08:00:00 UTC",
+     "[2027-01-02 20:05:28] 步骤3 退出码=0"
     ]
    },
    "outputs": [
@@ -129,7 +129,7 @@
    "installed": true,
    "schedule": "每天 22:00",
    "next_run": "2027-01-02 22:00",
-   "next_in_min": 114,
+   "next_in_min": 71,
    "state": "pending",
    "note": "未到计划时间（每日 22:00 运行）",
    "last_run": null,
@@ -137,12 +137,12 @@
     {
      "label": "脱敏简报（线上可取）",
      "value": "净值指数 121.54 · 回撤 -8.26%",
-     "as_of": "2027-01-02T16:05:22",
+     "as_of": "2027-01-02T20:05:21",
      "ok": true
     },
     {
      "label": "简报 K 线基准",
-     "value": "2027-01-02 04:00:00",
+     "value": "2027-01-02 08:00:00",
      "as_of": null,
      "ok": true
     }
@@ -150,7 +150,7 @@
   }
  ],
  "monitor": {
-  "checked_at": "2027-01-02T20:01:23+08:00",
+  "checked_at": "2027-01-02T20:47:38+08:00",
   "state": "ok",
   "counts": {
    "red": 0,
